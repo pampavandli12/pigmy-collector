@@ -46,6 +46,9 @@ export const API_ENDPOINTS = {
   AUTHENTICATE_ME: "/pigmyMobile/v2/login/authenticate",
   FETCH_CUSTOMERS: "/pigmyMobile/v2/user",
   FETCH_COLLECTIONS: "/pigmyMobile/v2/transaction/fetchCollections",
+  // GET — same path as ADD_TRANSACTION (POST); kept as a separate constant
+  // intentionally rather than reused, since the two are different verbs.
+  FETCH_TRANSACTIONS: "/pigmyMobile/v2/transaction",
   ADD_TRANSACTION: "/pigmyMobile/v2/transaction",
   ADD_TRANSACTION_PEOCIT: "/pigmyMobile/v2/transaction/peocit",
   ADD_TRANSACTION_SLEDGER: "/pigmyMobile/v2/transaction/sledger",
