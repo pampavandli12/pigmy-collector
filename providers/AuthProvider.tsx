@@ -180,7 +180,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const verifyAgentSession = useCallback(
     async (activeUser: AuthUser): Promise<"active" | "revoked"> => {
-      const authStatus = await authenticateAgent(activeUser.phoneNumber);
+      const authStatus = await authenticateAgent(
+        activeUser.phoneNumber,
+        activeUser.refreshToken,
+      );
       console.log("verifyAgentSession result:", authStatus);
       const accountId = getAgentAccountId(activeUser);
       const updatedUser = await updateStoredAgentProfile(accountId, {

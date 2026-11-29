@@ -72,7 +72,10 @@ test('restores a valid stored user in the locked state', async () => {
   await waitFor(() => expect(result.current.isAuthenticated).toBe(true));
   expect(result.current.user).toEqual(user);
   expect(result.current.authStatus).toBe('locked');
-  expect(mockedAuthenticateAgent).toHaveBeenCalledWith('9876543210');
+  expect(mockedAuthenticateAgent).toHaveBeenCalledWith(
+    '9876543210',
+    'refresh-token',
+  );
 });
 
 test('logs out revoked agents when the lock screen loads', async () => {
