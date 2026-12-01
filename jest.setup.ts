@@ -50,6 +50,36 @@ jest.mock('expo-crypto', () => {
   };
 });
 
+// Mutable so a test can override one field (e.g. `schemeId`) for a single
+// render via `setMockSearchParams({ schemeId: 'x' })`; reset to this default
+// before every test so overrides never leak between tests.
+export const defaultMockSearchParams = {
+  id: '1',
+  name: 'Customer',
+  agentCode: '2',
+  bankCode: 'B',
+  balance: '100',
+  account: '3',
+  schemeId: '38',
+  mobilenumber: '9876543210',
+  vpncode: '123456',
+};
+
+(globalThis as any).__mockSearchParams = { ...defaultMockSearchParams };
+
+(globalThis as any).setMockSearchParams = (
+  overrides: Record<string, string>,
+) => {
+  (globalThis as any).__mockSearchParams = {
+    ...defaultMockSearchParams,
+    ...overrides,
+  };
+};
+
+beforeEach(() => {
+  (globalThis as any).__mockSearchParams = { ...defaultMockSearchParams };
+});
+
 jest.mock('expo-router', () => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { useEffect } = require('react');
@@ -63,16 +93,7 @@ jest.mock('expo-router', () => {
         callback();
       }, [callback]);
     },
-    useLocalSearchParams: () => ({
-      id: '1',
-      name: 'Customer',
-      agentCode: '2',
-      bankCode: 'B',
-      balance: '100',
-      account: '3',
-      mobilenumber: '9876543210',
-      vpncode: '123456',
-    }),
+    useLocalSearchParams: () => (globalThis as any).__mockSearchParams,
     Stack: Object.assign(({ children }: { children: React.ReactNode }) => children, {
       Screen: () => null,
       Protected: ({ children }: { children: React.ReactNode }) => children,

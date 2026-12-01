@@ -118,7 +118,10 @@ Respect both when touching deposit creation in `app/userDetail.tsx`.
 ## State, Offline Sync & SQLite
 
 Primary app state uses `@legendapp/state` in `store/store.ts`. `customers` and `outbox` persist
-to MMKV through `store/persistence.ts`; `store/selectors.ts` computes filtered customers
+to MMKV through `store/persistence.ts`. `customers` is keyed by the composite
+`` `${accountNumber}:${schemeId}` `` (`utils/customerKey.ts`'s `getCustomerKey`), not by bare
+`accountNumber` — the same customer can hold multiple schemes under one account number, and a
+bare-accountNumber key would collide between them. `store/selectors.ts` computes filtered customers
 (`filteredCustomers$`), today's transactions and totals (`todaysTransactions$`,
 `todaysCollectionAmount$`, `todaysTransactionCount$`), and customer counts
 (`totalCustomerCount$`). `zustand` (`store/snackbarStore.ts`) is used only for the global

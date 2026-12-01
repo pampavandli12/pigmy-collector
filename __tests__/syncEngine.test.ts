@@ -10,6 +10,7 @@ import { createTransaction } from '../services/user';
 import { resetOutboxSyncState } from '../store/syncCoordinator';
 import { cleanupOutbox, processOutbox, stopOutboxSync } from '../store/syncEngine';
 import { store$ } from '../store/store';
+import { getCustomerKey } from '../utils/customerKey';
 import { showSnackbar } from '../utils/snackbar';
 
 const payload = {
@@ -279,7 +280,7 @@ test('holds a client rejection until it is manually retried', async () => {
 
 test('reverts the customer balance once a deposit permanently fails, but not on a transient failure', async () => {
   (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
-  store$.customers[payload.accountNumber].set({
+  store$.customers[getCustomerKey(payload.accountNumber, payload.schemeId)].set({
     accountNumber: payload.accountNumber,
     customerName: 'Customer',
     currentBalance: 500,
@@ -301,7 +302,7 @@ test('reverts the customer balance once a deposit permanently fails, but not on 
     createdAt: Date.now(),
   });
   await processOutbox();
-  expect(store$.customers[payload.accountNumber].currentBalance.peek()).toBe(500);
+  expect(store$.customers[getCustomerKey(payload.accountNumber, payload.schemeId)].currentBalance.peek()).toBe(500);
 
   // A definite client rejection (4xx) permanently fails — the balance must be
   // reverted back out since this amount was never actually collected.
@@ -319,7 +320,7 @@ test('reverts the customer balance once a deposit permanently fails, but not on 
     permanent: true,
     balanceReverted: true,
   });
-  expect(store$.customers[payload.accountNumber].currentBalance.peek()).toBe(400);
+  expect(store$.customers[getCustomerKey(payload.accountNumber, payload.schemeId)].currentBalance.peek()).toBe(400);
 });
 
 test('schedules a backoff retry that drains the queue when it becomes due', async () => {

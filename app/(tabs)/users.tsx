@@ -37,6 +37,7 @@ import {
   COLLECTION_LIMIT_EXCEEDED_MESSAGE,
   evaluateCollectionLimit,
 } from '@/utils/collectionLimit';
+import { getCustomerKey } from '@/utils/customerKey';
 import {
   evaluateGracePeriod,
   GRACE_PERIOD_EXCEEDED_MESSAGE,
@@ -137,6 +138,7 @@ export default function Users() {
           name: customer.customerName.trim(),
           balance: customer.currentBalance.toString(),
           account: customer.accountNumber,
+          schemeId: customer.schemeId,
           // '' is this app's established "no phone on file" sentinel
           // (hasUsablePhoneNumber/TransactionSuccess's default already treat it
           // that way) — route params must be strings, so normalize null here.
@@ -200,7 +202,7 @@ export default function Users() {
       <FlatList
         data={customers}
         renderItem={renderCustomer}
-        keyExtractor={(customer) => customer.accountNumber}
+        keyExtractor={(customer) => getCustomerKey(customer.accountNumber, customer.schemeId)}
         style={styles.content}
         contentContainerStyle={styles.contentContainer}
         showsVerticalScrollIndicator={false}

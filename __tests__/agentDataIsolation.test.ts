@@ -1,5 +1,6 @@
 import { activateAgentStore, store$ } from '../store/store';
 import { AuthUser } from '../types/auth';
+import { getCustomerKey } from '../utils/customerKey';
 
 function agent(agentCode: number): AuthUser {
   return {
@@ -25,7 +26,7 @@ test('customers and local transactions are restored only for their agent', () =>
 
   activateAgentStore(firstAgent);
   store$.customers.set({
-    1001: {
+    [getCustomerKey('1001', 'P')]: {
       accountNumber: '1001',
       customerName: 'First customer',
       currentBalance: 50,
@@ -64,6 +65,6 @@ test('customers and local transactions are restored only for their agent', () =>
   store$.customers.set({});
   store$.outbox.set({});
   activateAgentStore(firstAgent);
-  expect(store$.customers[1001].peek()?.customerName).toBe('First customer');
+  expect(store$.customers[getCustomerKey('1001', 'P')].peek()?.customerName).toBe('First customer');
   expect(store$.outbox['first-transaction'].peek()?.payload.agentCode).toBe(91);
 });

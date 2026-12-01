@@ -55,6 +55,7 @@ import { PaperProvider } from 'react-native-paper';
 import UserDetail from '../app/userDetail';
 import { actions } from '../store/actions';
 import { store$ } from '../store/store';
+import { getCustomerKey } from '../utils/customerKey';
 import { showSnackbar } from '../utils/snackbar';
 
 const mockAddTransaction = actions.addTransaction as jest.Mock;
@@ -159,7 +160,7 @@ test('ignores a second confirm while the first deposit is still submitting', () 
 
 test('pre-selects and locks the scheme when the customer has a matching schemeId', () => {
   store$.customers.set({
-    3: {
+    [getCustomerKey('3', '38')]: {
       accountNumber: '3',
       customerName: 'Customer',
       currentBalance: 10,
@@ -179,8 +180,13 @@ test('pre-selects and locks the scheme when the customer has a matching schemeId
 });
 
 test('leaves the scheme editable when the customer has no matching schemeId', () => {
+  // The route's schemeId always matches the tapped customer's own schemeId
+  // (it's forwarded from the same Customer object in users.tsx), so override
+  // both together to simulate a customer whose scheme isn't one of the
+  // agent's available schemes.
+  (globalThis as any).setMockSearchParams({ schemeId: 'unknown-scheme' });
   store$.customers.set({
-    3: {
+    [getCustomerKey('3', 'unknown-scheme')]: {
       accountNumber: '3',
       customerName: 'Customer',
       currentBalance: 10,

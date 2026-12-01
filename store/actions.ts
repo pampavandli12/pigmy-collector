@@ -11,6 +11,7 @@ import { fetchCustomers } from "@/services/user";
 import { getActiveAgentId, store$ } from "./store";
 
 import { Customer, OutboxItem, transactionPayloadSchema } from "@/types/user";
+import { getCustomerKey } from "@/utils/customerKey";
 import { isToday } from "@/utils/isToday";
 import { showSnackbar } from "@/utils/snackbar";
 import { updateCustomerBalanceForToday } from "./customerBalance";
@@ -33,10 +34,10 @@ function getTodaysUnsyncedTotalsByAccount() {
         return acc;
       }
 
-      const accountNumber = item.payload.accountNumber;
+      const key = getCustomerKey(item.payload.accountNumber, item.payload.schemeId);
 
-      acc[accountNumber] =
-        Number(acc[accountNumber] || 0) +
+      acc[key] =
+        Number(acc[key] || 0) +
         Number(item.payload.collectedAmount || 0);
 
       return acc;
@@ -50,10 +51,11 @@ function mergeFetchedCustomersWithLocalBalances(customers: Customer[]) {
 
   return customers.reduce(
     (acc, customer) => {
+      const key = getCustomerKey(customer.accountNumber, customer.schemeId);
       const fetchedBalance = Number(customer.currentBalance || 0);
-      const unsyncedTotal = todaysUnsyncedTotals[customer.accountNumber] || 0;
+      const unsyncedTotal = todaysUnsyncedTotals[key] || 0;
 
-      acc[customer.accountNumber] = {
+      acc[key] = {
         ...customer,
         currentBalance: fetchedBalance + unsyncedTotal,
       };

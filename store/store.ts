@@ -13,6 +13,8 @@ import { AuthUser } from '@/types/auth';
 import { getAgentAccountId } from '@/services/authStorage';
 
 interface AppState {
+  // Keyed by `utils/customerKey.ts`'s `getCustomerKey(accountNumber, schemeId)`,
+  // never bare accountNumber — one account can hold multiple schemes.
   customers: Record<string, Customer>;
 
   outbox: Record<string, OutboxItem>;

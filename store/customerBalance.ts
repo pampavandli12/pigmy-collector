@@ -6,6 +6,7 @@
  * `store/syncEngine.ts`).
  */
 import { SyncableTransactionPayload } from '@/types/user';
+import { getCustomerKey } from '@/utils/customerKey';
 import { isToday } from '@/utils/isToday';
 import { store$ } from './store';
 
@@ -21,7 +22,7 @@ function adjustCustomerBalanceForToday(
     return;
   }
 
-  const customer$ = store$.customers[payload.accountNumber];
+  const customer$ = store$.customers[getCustomerKey(payload.accountNumber, payload.schemeId)];
   const customer = customer$.peek();
 
   if (!customer) {

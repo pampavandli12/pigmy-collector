@@ -65,6 +65,7 @@ export const CustomerListItem = memo(
     previous.onPress === next.onPress &&
     previous.photoUri === next.photoUri &&
     previous.customer.accountNumber === next.customer.accountNumber &&
+    previous.customer.schemeId === next.customer.schemeId &&
     previous.customer.customerName === next.customer.customerName &&
     previous.customer.currentBalance === next.customer.currentBalance &&
     previous.customer.userId === next.customer.userId &&

@@ -6,6 +6,7 @@ import { fetchCustomers } from '../services/user';
 import { actions } from '../store/actions';
 import { pendingOutboxCount$, todaysCollectionAmount$, todaysTransactionCount$, todaysTransactions$, totalCustomerCount$ } from '../store/selectors';
 import { store$ } from '../store/store';
+import { getCustomerKey } from '../utils/customerKey';
 import { showSnackbar } from '../utils/snackbar';
 
 beforeEach(() => {
@@ -15,13 +16,31 @@ beforeEach(() => {
   store$.isRefreshingCustomers.set(false);
 });
 
-test('syncs and indexes fetched customers by account number', async () => {
+test('syncs and indexes fetched customers by account number and scheme', async () => {
   (fetchCustomers as jest.Mock).mockResolvedValue([
     { accountNumber: '10', customerName: 'A', currentBalance: 100, lastDepositDate: '', schemeId: 'P', agentCode: 1, bankCode: 'B', mobilenumber: '9', userId: 2 },
   ]);
   await actions.syncCustomers(1, 'B');
-  expect(store$.customers[10].customerName.peek()).toBe('A');
+  expect(store$.customers[getCustomerKey('10', 'P')].customerName.peek()).toBe('A');
   expect(store$.isRefreshingCustomers.peek()).toBe(false);
+});
+
+test('keeps two accounts with the same account number but different schemes distinct', async () => {
+  (fetchCustomers as jest.Mock).mockResolvedValue([
+    { accountNumber: '48', customerName: 'Sudhakar', currentBalance: 4800, lastDepositDate: '', schemeId: '011D', agentCode: 1, bankCode: 'B', mobilenumber: '9', userId: 3966 },
+    { accountNumber: '48', customerName: 'Sudhakar', currentBalance: 3800, lastDepositDate: '', schemeId: '012D', agentCode: 1, bankCode: 'B', mobilenumber: '9', userId: 3967 },
+    { accountNumber: '48', customerName: 'Sudhakar', currentBalance: 3800, lastDepositDate: '', schemeId: '009D', agentCode: 1, bankCode: 'B', mobilenumber: '9', userId: 3968 },
+  ]);
+
+  await actions.syncCustomers(1, 'B');
+
+  expect(Object.keys(store$.customers.peek())).toHaveLength(3);
+  expect(store$.customers[getCustomerKey('48', '011D')].currentBalance.peek()).toBe(4800);
+  expect(store$.customers[getCustomerKey('48', '012D')].currentBalance.peek()).toBe(3800);
+  expect(store$.customers[getCustomerKey('48', '009D')].currentBalance.peek()).toBe(3800);
+  expect(store$.customers[getCustomerKey('48', '011D')].userId.peek()).toBe(3966);
+  expect(store$.customers[getCustomerKey('48', '012D')].userId.peek()).toBe(3967);
+  expect(store$.customers[getCustomerKey('48', '009D')].userId.peek()).toBe(3968);
 });
 
 test('shows a snackbar when customer refresh fails', async () => {
@@ -66,7 +85,7 @@ test('excludes a permanently-failed deposit from the daily collection amount but
 
 test('excludes a permanently-failed deposit from unsynced balance totals on refresh', async () => {
   store$.outbox.rejected.set({
-    payload: { transactionId: 'rejected', userId: 1, agentCode: 2, bankCode: 'B', collectedAmount: 250, schemename: 'P', schemeId: '38', collectiontype: 'cash', customerName: 'A', accountNumber: '10' },
+    payload: { transactionId: 'rejected', userId: 1, agentCode: 2, bankCode: 'B', collectedAmount: 250, schemename: 'P', schemeId: 'P', collectiontype: 'cash', customerName: 'A', accountNumber: '10' },
     status: 'failed',
     permanent: true,
     retryCount: 1,
@@ -76,7 +95,7 @@ test('excludes a permanently-failed deposit from unsynced balance totals on refr
     { accountNumber: '10', customerName: 'A', currentBalance: 1000, lastDepositDate: '', schemeId: 'P', agentCode: 1, bankCode: 'B', mobilenumber: '9', userId: 2 },
   ]);
   await actions.syncCustomers(1, 'B');
-  expect(store$.customers[10].currentBalance.peek()).toBe(1000);
+  expect(store$.customers[getCustomerKey('10', 'P')].currentBalance.peek()).toBe(1000);
 });
 
 test('keeps previous-day transactions out of today selectors', () => {
@@ -184,12 +203,12 @@ test('adds only unsynced today amounts on top of the server balance', async () =
     agentCode: 1,
     bankCode: 'B',
     schemename: 'P',
-    schemeId: '38',
+    schemeId: 'P',
     collectiontype: 'cash',
     customerName: 'A',
     accountNumber: '10',
   };
-  store$.customers[10].set({
+  store$.customers[getCustomerKey('10', 'P')].set({
     accountNumber: '10',
     customerName: 'A',
     currentBalance: 999,
@@ -236,7 +255,7 @@ test('adds only unsynced today amounts on top of the server balance', async () =
 
   await actions.syncCustomers(1, 'B');
 
-  expect(store$.customers[10].currentBalance.peek()).toBe(170);
+  expect(store$.customers[getCustomerKey('10', 'P')].currentBalance.peek()).toBe(170);
 });
 
 test('counts pending outbox items regardless of age, unlike todaysTransactionCount$', () => {

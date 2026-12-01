@@ -28,6 +28,7 @@ import {
   COLLECTION_LIMIT_EXCEEDED_MESSAGE,
   evaluateCollectionLimit,
 } from "@/utils/collectionLimit";
+import { getCustomerKey } from "@/utils/customerKey";
 import { parseDepositAmount } from "@/utils/depositAmount";
 import { getErrorMessage } from "@/utils/errors";
 import {
@@ -76,7 +77,10 @@ export default function UserDetail() {
 
   const account = firstParam(params.account);
   const accountNumber = account;
-  const storedCustomer = useSelector(store$.customers[accountNumber]);
+  const routeSchemeId = firstParam(params.schemeId);
+  const storedCustomer = useSelector(
+    store$.customers[getCustomerKey(accountNumber, routeSchemeId)],
+  );
   const todaysCollected = useSelector(todaysCollectionAmount$);
   const pendingOutboxCount = useSelector(pendingOutboxCount$);
   const netInfo = useNetInfo();
