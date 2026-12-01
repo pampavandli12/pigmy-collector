@@ -8,7 +8,10 @@
 import axios, { InternalAxiosRequestConfig } from "axios";
 import { isPublicAuthRoute } from "../utils/apiRoutes";
 import { API_BASE_URL } from "../utils/constants";
-import { ensureFreshAccessToken, handleUnauthorizedResponse } from "./authRefresh";
+import {
+  ensureFreshAccessToken,
+  handleUnauthorizedResponse,
+} from "./authRefresh";
 import { getStoredAuthContext } from "./authStorage";
 import { applyAuthHeaders } from "./requestAuthHeaders";
 
@@ -63,7 +66,9 @@ export async function resolveRequestAuth(
   const refreshed = await ensureFreshAccessToken(auth.accountId);
   config._authHeadersResolved = true;
   if (refreshed.status === "sessionEnded") {
-    return Promise.reject(new Error("Your session has expired. Please log in again."));
+    return Promise.reject(
+      new Error("Your session has expired. Please log in again."),
+    );
   }
 
   applyAuthHeaders(config.headers, { ...auth, token: refreshed.token });
@@ -75,12 +80,6 @@ export async function resolveRequestAuth(
 api.interceptors.request.use(
   async (config) => {
     config.headers["Content-Type"] = "application/json";
-    console.log(
-      "Request:",
-      config.method?.toUpperCase(),
-      config.url,
-      config.params || config.data,
-    );
     return resolveRequestAuth(config as AugmentedRequestConfig);
   },
   (error) => {

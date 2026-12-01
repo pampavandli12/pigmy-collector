@@ -13,6 +13,7 @@ const authenticateResponse = {
   isAgentRevoked: false,
   lastDepositDate: '2026-06-19',
   graceDays: 0,
+  offlineTransactionLimit: 5,
 };
 
 beforeEach(() => jest.clearAllMocks());
@@ -23,15 +24,38 @@ test('parses the authenticate-me response shape', () => {
   );
 });
 
-test('fetches agent status with the stored phone number', async () => {
+test('defaults offlineTransactionLimit to null when the backend omits it', () => {
+  const { offlineTransactionLimit: _omitted, ...withoutLimit } = authenticateResponse;
+  expect(authenticateMeResponseSchema.parse(withoutLimit)).toEqual({
+    ...withoutLimit,
+    offlineTransactionLimit: null,
+  });
+});
+
+test('fetches agent status with the stored phone number and refresh token header', async () => {
   mockedApi.get.mockResolvedValueOnce({ data: authenticateResponse });
 
-  await expect(authenticateAgent('9738115260')).resolves.toEqual(
+  await expect(
+    authenticateAgent('9738115260', 'some-refresh-token'),
+  ).resolves.toEqual(authenticateResponse);
+  expect(mockedApi.get).toHaveBeenCalledWith(
+    '/pigmyMobile/v2/login/authenticate',
+    {
+      params: { phoneNumber: '9738115260' },
+      headers: { refresh_token: 'some-refresh-token' },
+    },
+  );
+});
+
+test('omits the refresh_token header when no refresh token is available', async () => {
+  mockedApi.get.mockResolvedValueOnce({ data: authenticateResponse });
+
+  await expect(authenticateAgent('9738115260', null)).resolves.toEqual(
     authenticateResponse,
   );
   expect(mockedApi.get).toHaveBeenCalledWith(
     '/pigmyMobile/v2/login/authenticate',
-    { params: { phoneNumber: '9738115260' } },
+    { params: { phoneNumber: '9738115260' }, headers: undefined },
   );
 });
 
@@ -39,5 +63,7 @@ test('rejects malformed authenticate-me responses', async () => {
   mockedApi.get.mockResolvedValueOnce({
     data: { limitAmount: 50000, isAgentRevoked: false },
   });
-  await expect(authenticateAgent('9738115260')).rejects.toThrow();
+  await expect(
+    authenticateAgent('9738115260', 'some-refresh-token'),
+  ).rejects.toThrow();
 });

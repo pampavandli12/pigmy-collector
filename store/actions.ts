@@ -77,7 +77,6 @@ export const actions = {
         agentCode,
         bankCode,
       });
-      console.log("Fetched customers:", customers);
       const mapped = mergeFetchedCustomersWithLocalBalances(customers);
 
       store$.customers.set(mapped);

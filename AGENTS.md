@@ -205,9 +205,9 @@ those paths depend on real Bluetooth/native behavior the test suite mocks out.
 ## Config & constants
 
 Endpoints, SecureStore keys, and the MMKV encryption key live in `utils/constants.ts` (routes
-also in `utils/apiRoutes.ts`). API base URL comes from `EXPO_PUBLIC_API_BASE_URL` via
-`resolveApiBaseUrl`: dev falls back to `10.0.2.2:1010` (Android emulator) / `localhost:1010`
-(iOS simulator), and production **requires** an `https://` URL (throws at startup otherwise).
+also in `utils/apiRoutes.ts`). `API_BASE_URL` is a fixed constant
+(`https://client-service.pigmyconnect.in`), used for every environment and platform —
+`EXPO_PUBLIC_API_BASE_URL` is no longer read.
 
 ## Other docs in this repo
 

@@ -8,7 +8,12 @@ import { userLogin } from '../services/login';
 import { banksoftAdapter } from '../services/banks/banksoft';
 import { peocitAdapter } from '../services/banks/peocit';
 import { sledgerAdapter } from '../services/banks/sledger';
-import { createTransaction, fetchCollections, fetchCustomers } from '../services/user';
+import {
+  createTransaction,
+  fetchCollections,
+  fetchCustomers,
+  fetchTodaysTransactions,
+} from '../services/user';
 import { loginResponseSchema } from '../types/auth';
 import { buildCustomerPhotoKey } from '../services/customerPhoto';
 
@@ -23,6 +28,7 @@ const latestLoginResponse = {
   lastDepositDate: '2026-08-06',
   limitAmount: 50000,
   graceDays: 0,
+  offlineTransactionLimit: 0,
   bankType: 'peocit',
   schemes: [{ schemeID: '38', schemeName: 'Pigmy Deposit' }],
   refreshToken:
@@ -40,6 +46,14 @@ const storedLoginUser = {
 
 test('parses the latest login API response shape', () => {
   expect(loginResponseSchema.parse(latestLoginResponse)).toEqual(storedLoginUser);
+});
+
+test('defaults offlineTransactionLimit to null when the login response omits it', () => {
+  const { offlineTransactionLimit: _omitted, ...withoutLimit } = latestLoginResponse;
+  expect(loginResponseSchema.parse(withoutLimit)).toEqual({
+    ...storedLoginUser,
+    offlineTransactionLimit: null,
+  });
 });
 
 test('posts normalized login credentials', async () => {
@@ -156,6 +170,44 @@ test('fetches collection summary with agent, bank, and grace day parameters', as
     '/pigmyMobile/v2/transaction/fetchCollections',
     { params: { agentCode: 11, bankCode: 'AGT123', graceDays: 2 } },
   );
+});
+
+test('fetches today\'s server transactions and renames trasactionId to transactionId', async () => {
+  mockedApi.get.mockResolvedValueOnce({
+    data: [
+      {
+        trasactionId: '1f038acd-2165-46b4-b329-fc8a4294aaf3',
+        accountNumber: '33',
+        customerName: 'ALLI PIRA  SO PE',
+        collectedAmount: 200,
+      },
+    ],
+  });
+  await expect(
+    fetchTodaysTransactions({ agentCode: 4, bankCode: 'AGT123' }),
+  ).resolves.toEqual([
+    {
+      transactionId: '1f038acd-2165-46b4-b329-fc8a4294aaf3',
+      accountNumber: '33',
+      customerName: 'ALLI PIRA  SO PE',
+      collectedAmount: 200,
+    },
+  ]);
+  expect(mockedApi.get).toHaveBeenCalledWith('/pigmyMobile/v2/transaction', {
+    params: { agentCode: 4, bankCode: 'AGT123' },
+  });
+});
+
+test('rejects the whole today\'s-transactions response when a row is malformed', async () => {
+  // A skipped "malformed" row here would look identical to a voided
+  // transaction and get deleted locally, so this must throw rather than
+  // silently drop the bad row (unlike fetchCustomers).
+  mockedApi.get.mockResolvedValueOnce({
+    data: [{ accountNumber: '33', customerName: 'ALLI PIRA  SO PE', collectedAmount: 200 }],
+  });
+  await expect(
+    fetchTodaysTransactions({ agentCode: 4, bankCode: 'AGT123' }),
+  ).rejects.toThrow();
 });
 
 test('builds a peocit payload with final amount and a banksoft payload without it', () => {

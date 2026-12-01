@@ -158,3 +158,24 @@ export const collectionSummarySchema = z
   .strict();
 
 export type CollectionSummary = z.infer<typeof collectionSummarySchema>;
+
+// `trasactionId` is the backend's own (typo'd) field name; its value is the
+// same client-generated transactionId sent with every deposit, so it's
+// renamed on the way in rather than propagating the typo into app-level
+// types.
+const serverTransactionSchema = z
+  .object({
+    trasactionId: z.string().min(1),
+    accountNumber: z.string().min(1),
+    customerName: z.string().min(1),
+    collectedAmount: z.number().finite(),
+  })
+  .strict()
+  .transform(({ trasactionId, ...rest }) => ({
+    transactionId: trasactionId,
+    ...rest,
+  }));
+
+export const serverTransactionListSchema = z.array(serverTransactionSchema);
+
+export type ServerTransaction = z.infer<typeof serverTransactionSchema>;

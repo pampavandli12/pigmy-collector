@@ -1,7 +1,10 @@
 /**
  * The Home tab: today's collection total/limit, synced-vs-pending status
  * counts, and a list of today's transactions (`todaysTransactions$`), backed
- * by both the live outbox and a `fetchCollections` summary call.
+ * by both the live outbox and a `fetchCollections` summary call. Pull-to-
+ * refresh also reconciles the outbox against the server's own list of
+ * today's transactions, removing any locally-synced deposit an admin has
+ * voided (`reconcileVoidedTransactions`).
  */
 import { AgentAccountSwitcher } from "@/components/AgentAccountSwitcher";
 import { CustomerAvatar } from "@/components/CustomerAvatar";
@@ -10,6 +13,7 @@ import { useAuth } from "@/providers/AuthProvider";
 import { buildCustomerPhotoKey } from "@/services/customerPhoto";
 import { fetchCollections } from "@/services/user";
 import { todaysTransactions$, totalCustomerCount$ } from "@/store/selectors";
+import { reconcileVoidedTransactions } from "@/store/transactionReconciliation";
 import { CollectionSummary, SyncStatus } from "@/types/user";
 import { showSnackbar } from "@/utils/snackbar";
 import { useSelector } from "@legendapp/state/react";
@@ -111,11 +115,16 @@ export default function Dashboard() {
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await loadCollectionSummary();
+      await Promise.all([
+        loadCollectionSummary(),
+        agentCode !== undefined && bankCode
+          ? reconcileVoidedTransactions({ agentCode, bankCode })
+          : Promise.resolve(),
+      ]);
     } finally {
       setRefreshing(false);
     }
-  }, [loadCollectionSummary]);
+  }, [loadCollectionSummary, agentCode, bankCode]);
 
   return (
     <View style={styles.container}>
