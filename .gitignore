@@ -71,7 +71,7 @@ metro-error.log
 !.env.example
 google-services.json
 GoogleService-Info.plist
-google-play-service-account.json
+smoke-tracker-484910-23a4c5299c36.json
 *service-account*.json
 *.pem
 
