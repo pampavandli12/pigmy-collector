@@ -71,6 +71,8 @@ metro-error.log
 !.env.example
 google-services.json
 GoogleService-Info.plist
+google-play-service-account.json
+*service-account*.json
 *.pem
 
 # TypeScript and tooling caches

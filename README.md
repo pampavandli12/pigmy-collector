@@ -162,9 +162,11 @@ All endpoints, SecureStore keys, and the MMKV encryption key live in `utils/cons
 ## Building for production
 
 ```bash
-pnpm add -g eas-cli   # once
-eas build --platform android --profile production
+pnpm exec eas build --platform android --profile production
+pnpm exec eas submit --platform android --profile production   # upload to Play Store
 ```
+
+First-time Play Store submission needs a Google Play service account key (Play Console → Setup → API access → create service account, grant it release-manager access, download the JSON key) saved as `google-play-service-account.json` at the repo root (gitignored, referenced from `eas.json`'s `submit.production.android`). Google requires the very first release of a new app to be uploaded manually through the Play Console; after that, `eas submit` can push subsequent builds to the configured track.
 
 ---
 

@@ -10,7 +10,7 @@
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.pampapathi.pigmycollector"
+      "bundleIdentifier": "com.dailyapplabs.pigmycollector"
     },
     "android": {
       "adaptiveIcon": {
@@ -24,7 +24,7 @@
       "permissions": [
         "RECORD_AUDIO"
       ],
-      "package": "com.pampapathi.pigmycollector"
+      "package": "com.dailyapplabs.pigmycollector"
     },
     "web": {
       "output": "static",
