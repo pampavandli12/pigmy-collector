@@ -1,44 +1,9 @@
 /**
- * Central config: the resolved API base URL (dev falls back to an emulator/
- * simulator loopback address; production requires an explicit https URL),
- * every backend endpoint path, and the SecureStore/MMKV key names used
- * across the app. Keep new endpoints and storage keys here rather than
- * inlining them at call sites.
+ * Central config: the API base URL, every backend endpoint path, and the
+ * SecureStore/MMKV key names used across the app. Keep new endpoints and
+ * storage keys here rather than inlining them at call sites.
  */
-import { Platform } from "react-native";
-
-const DEV_API_PORT = 1010;
-
-export function resolveApiBaseUrl({
-  configured,
-  isDev,
-  platformOs,
-}: {
-  configured: string | undefined;
-  isDev: boolean;
-  platformOs: string;
-}) {
-  const value = configured?.trim();
-  if (isDev) {
-    if (value) return value;
-    const host = platformOs === "android" ? "10.0.2.2" : "localhost";
-    return `http://${host}:${DEV_API_PORT}`;
-  }
-
-  if (!value || !/^https:\/\//i.test(value)) {
-    throw new Error(
-      "EXPO_PUBLIC_API_BASE_URL must be an https URL in production builds.",
-    );
-  }
-
-  return value;
-}
-
-export const API_BASE_URL = resolveApiBaseUrl({
-  configured: process.env.EXPO_PUBLIC_API_BASE_URL,
-  isDev: __DEV__,
-  platformOs: Platform.OS,
-});
+export const API_BASE_URL = "https://client-service.pigmyconnect.in";
 
 export const API_ENDPOINTS = {
   LOGIN: `/pigmyMobile/v2/login`,

@@ -8,8 +8,8 @@ import {
   collectionSummarySchema,
   Customer,
   customerSchema,
-  serverTransactionListSchema,
   ServerTransaction,
+  serverTransactionListSchema,
   SyncableTransactionPayload,
 } from "@/types/user";
 import { API_ENDPOINTS } from "@/utils/constants";
@@ -96,7 +96,6 @@ export const fetchTodaysTransactions = async ({
 export const createTransaction = async (
   payload: SyncableTransactionPayload,
 ) => {
-  console.log("Creating transaction with payload:", payload);
   const adapter = getBankAdapter(payload);
   const response = await api.post(adapter.endpoint, adapter.toRequest(payload));
   return response.data;

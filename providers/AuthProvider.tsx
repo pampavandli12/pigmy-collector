@@ -184,7 +184,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         activeUser.phoneNumber,
         activeUser.refreshToken,
       );
-      console.log("verifyAgentSession result:", authStatus);
       const accountId = getAgentAccountId(activeUser);
       const updatedUser = await updateStoredAgentProfile(accountId, {
         limitAmount: authStatus.limitAmount,
