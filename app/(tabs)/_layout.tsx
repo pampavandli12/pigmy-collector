@@ -4,6 +4,7 @@
  * app kill) and again whenever connectivity returns.
  */
 import { processOutbox } from '@/store/syncEngine';
+import { captureException } from '@/utils/crashReporting';
 import NetInfo from '@react-native-community/netinfo';
 import { useCallback, useEffect, useState } from 'react';
 import { InteractionManager, StyleSheet } from 'react-native';
@@ -76,11 +77,15 @@ export default function TabsLayout() {
     void processOutbox();
 
     const unsubscribe = NetInfo.addEventListener((state) => {
-      if (state.isConnected) {
-        // Retry the existing queue when connectivity returns. Cleanup runs inside
-        // the pass; processOutbox handles its own errors, so no unhandled
-        // rejection escapes here.
-        void processOutbox();
+      try {
+        if (state.isConnected) {
+          // Retry the existing queue when connectivity returns. Cleanup runs inside
+          // the pass; processOutbox handles its own errors, so no unhandled
+          // rejection escapes here.
+          void processOutbox();
+        }
+      } catch (error) {
+        captureException(error, { listener: 'tabs.netinfo' });
       }
     });
 

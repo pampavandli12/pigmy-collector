@@ -7,6 +7,7 @@ jest.mock('../providers/AuthProvider', () => ({
     user: {
       offlineTransactionLimit: 2,
       bankType: 'banksoft',
+      agentName: 'Agent',
       schemes: [{ schemeId: '38', schemeName: 'Pigmy Deposit' }],
     },
   }),

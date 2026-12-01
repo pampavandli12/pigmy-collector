@@ -2,6 +2,7 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
+import { captureException } from '../utils/crashReporting';
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -28,7 +29,7 @@ export class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('Unhandled UI error:', error, info.componentStack);
+    captureException(error, { componentStack: info.componentStack });
   }
 
   handleReset = () => {

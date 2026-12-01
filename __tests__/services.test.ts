@@ -257,9 +257,9 @@ test('builds a peocit payload with final amount and a banksoft payload without i
     customerName: 'Customer',
     accountNumber: '101',
     bankType: 'banksoft',
+    agentName: 'Agent',
   });
   expect(banksoftPayload).not.toHaveProperty('finalAmount');
-  expect(banksoftPayload).not.toHaveProperty('agentName');
 });
 
 test('builds a sledger payload with branch code and no final amount', () => {
@@ -338,6 +338,7 @@ test('posts banksoft transactions with scheme id and without peocit fields', asy
   expect(mockedApi.post).toHaveBeenCalledWith('/pigmyMobile/v2/transaction', {
     userId: 1,
     agentCode: 2,
+    agentName: 'Agent',
     bankCode: 'B1',
     collectedAmount: 100,
     schemename: 'Pigmy Deposit',
@@ -353,7 +354,7 @@ test('posts older transactions without a bank type to the banksoft endpoint', as
   const payload = {
     transactionId: 'tx', userId: 1, agentCode: 2, bankCode: 'B1',
     collectedAmount: 100, schemename: 'Pigmy Deposit', schemeId: '38', collectiontype: 'cash',
-    customerName: 'Customer', accountNumber: '3',
+    customerName: 'Customer', accountNumber: '3', agentName: 'Agent',
   };
   mockedApi.post.mockResolvedValueOnce({ data: { ok: true } });
   await createTransaction(payload);
@@ -361,6 +362,18 @@ test('posts older transactions without a bank type to the banksoft endpoint', as
     '/pigmyMobile/v2/transaction',
     expect.objectContaining({ schemeId: '38', transactionId: 'tx' }),
   );
+});
+
+test('does not post an incomplete banksoft transaction', async () => {
+  await expect(
+    createTransaction({
+      transactionId: 'tx', userId: 1, agentCode: 2, bankCode: 'B1',
+      collectedAmount: 100, schemename: 'Pigmy Deposit', schemeId: '38',
+      collectiontype: 'cash', customerName: 'Customer', accountNumber: '3',
+      bankType: 'banksoft',
+    }),
+  ).rejects.toThrow('Banksoft transaction is missing agent name.');
+  expect(mockedApi.post).not.toHaveBeenCalled();
 });
 
 test('posts peocit transactions to the peocit endpoint', async () => {

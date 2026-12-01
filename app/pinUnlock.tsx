@@ -1,9 +1,13 @@
 /** The re-lock PIN entry screen, shown when `authStatus` is `locked` (app backgrounded/foregrounded with a PIN already set). */
 import { PinScreenLayout } from '@/components/PinScreenLayout';
-import { SessionEndedError, useAuth } from '@/providers/AuthProvider';
+import {
+  SessionEndedError,
+  VerificationRequiredError,
+  useAuth,
+} from '@/providers/AuthProvider';
 import { PinLockoutError } from '@/utils/appPin';
 import { showSnackbar } from '@/utils/snackbar';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { Button, Text, TextInput } from 'react-native-paper';
 
@@ -14,6 +18,15 @@ export default function PinUnlock() {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
+  // On a successful unlock, `Stack.Protected` swaps this screen out before
+  // `finally` runs below — guard against setting state on the unmounted
+  // component.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleUnlock = async () => {
     if (!/^\d{6}$/.test(pin)) {
@@ -30,6 +43,13 @@ export default function PinUnlock() {
         setError('Incorrect PIN. Please try again.');
       }
     } catch (error) {
+      if (error instanceof VerificationRequiredError) {
+        // Not a wrong PIN — the mandatory server check couldn't complete.
+        // verifyAgentOnLockScreen already showed the specific (offline vs.
+        // server error) message; keep the PIN entered so the agent can just
+        // retry once connectivity/the backend recovers.
+        return;
+      }
       setPin('');
       if (error instanceof PinLockoutError) {
         setError(error.message);
@@ -44,7 +64,9 @@ export default function PinUnlock() {
         type: 'error',
       });
     } finally {
-      setChecking(false);
+      if (mountedRef.current) {
+        setChecking(false);
+      }
     }
   };
 

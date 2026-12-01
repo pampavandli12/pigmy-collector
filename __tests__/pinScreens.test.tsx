@@ -8,8 +8,15 @@ jest.mock('../providers/AuthProvider', () => {
       this.name = 'SessionEndedError';
     }
   }
+  class VerificationRequiredError extends Error {
+    constructor() {
+      super('Unable to verify your account. Please try again.');
+      this.name = 'VerificationRequiredError';
+    }
+  }
   return {
     SessionEndedError,
+    VerificationRequiredError,
     useAuth: () => ({
       setupPin: mockSetupPin,
       unlockWithPin: mockUnlockWithPin,
@@ -19,7 +26,10 @@ jest.mock('../providers/AuthProvider', () => {
 
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { PaperProvider } from 'react-native-paper';
-import { SessionEndedError } from '../providers/AuthProvider';
+import {
+  SessionEndedError,
+  VerificationRequiredError,
+} from '../providers/AuthProvider';
 import PinSetup from '../app/pinSetup';
 import PinUnlock from '../app/pinUnlock';
 
@@ -68,6 +78,24 @@ test('clears the PIN without an "incorrect PIN" message when the session has end
 
   await waitFor(() => expect(mockUnlockWithPin).toHaveBeenCalledWith('123456'));
   await waitFor(() => expect(input.props.value).toBe(''));
+  expect(screen.queryByText('Incorrect PIN. Please try again.')).toBeNull();
+  expect(
+    screen.queryByText('Unable to verify your PIN. Please try again.'),
+  ).toBeNull();
+});
+
+test('keeps the entered PIN when verification could not be completed (e.g. offline)', async () => {
+  mockUnlockWithPin.mockRejectedValueOnce(new VerificationRequiredError());
+  const screen = render(<PinUnlock />, { wrapper });
+  const input = screen.getByTestId('pin-unlock-input');
+  fireEvent.changeText(input, '123456');
+  fireEvent.press(screen.getByText('Unlock'));
+
+  await waitFor(() => expect(mockUnlockWithPin).toHaveBeenCalledWith('123456'));
+  // Not a wrong PIN — keep it entered so the agent can just retry, and don't
+  // show a second, misleading "Unable to verify your PIN" message (the
+  // AuthProvider already surfaced the specific offline/server-error reason).
+  expect(input.props.value).toBe('123456');
   expect(screen.queryByText('Incorrect PIN. Please try again.')).toBeNull();
   expect(
     screen.queryByText('Unable to verify your PIN. Please try again.'),

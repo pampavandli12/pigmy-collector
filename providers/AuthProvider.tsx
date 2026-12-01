@@ -35,7 +35,9 @@ import {
   storePin,
 } from "@/utils/appPin";
 import { PIN_SECURE_STORE_KEY } from "@/utils/constants";
+import { captureException } from "@/utils/crashReporting";
 import { showSnackbar } from "@/utils/snackbar";
+import NetInfo from "@react-native-community/netinfo";
 import * as SecureStore from "expo-secure-store";
 import React, {
   createContext,
@@ -97,6 +99,19 @@ export class SessionEndedError extends Error {
   constructor() {
     super("Your session has ended. Please log in again.");
     this.name = "SessionEndedError";
+  }
+}
+
+// Thrown by unlockWithPin/switchAccount when the PIN/account itself was fine
+// but the mandatory server-side re-verification could not be completed
+// (offline, timeout, server error). Unlike SessionEndedError, the session is
+// NOT torn down — the caller should stay on the current screen so the agent
+// can retry once connectivity/the backend recovers. verifyAgentOnLockScreen
+// has already surfaced the specific reason via a snackbar.
+export class VerificationRequiredError extends Error {
+  constructor() {
+    super("Unable to verify your account. Please try again.");
+    this.name = "VerificationRequiredError";
   }
 }
 
@@ -211,10 +226,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const verifyAgentOnLockScreen = useCallback(
-    async (activeUser: AuthUser) => {
+    async (activeUser: AuthUser): Promise<"active" | "revoked" | "unverified"> => {
       try {
         return await verifyAgentSession(activeUser);
-      } catch {
+      } catch (error) {
         // The interceptor may have already ended this session (non-transient
         // refresh failure / repeat 401) as a side effect of this same call —
         // deactivateAccount would have already run and routed the UI away.
@@ -225,11 +240,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         if (sessionAlreadyEnded) {
           return "revoked" as const;
         }
+        // The verify call is mandatory: a failure here — offline, a slow/
+        // failing backend, or a response that no longer matches the expected
+        // shape — must NOT be treated as "still active". Tell the agent what
+        // actually happened instead of silently granting access.
+        captureException(error, { context: "verifyAgentOnLockScreen" });
+        const network = await NetInfo.fetch();
+        const offline =
+          network.isConnected !== true || network.isInternetReachable === false;
         showSnackbar(
-          "Unable to verify agent status. You can still unlock with your PIN.",
+          offline
+            ? "You're offline. Connect to the internet to unlock."
+            : "Unable to verify your account. Please try again.",
           { type: "error" },
         );
-        return "active" as const;
+        return "unverified" as const;
       }
     },
     [verifyAgentSession],
@@ -270,18 +295,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           userRef.current = initialUser;
           setUser(initialUser);
 
-          if (hasValidPin) {
-            const status = await verifyAgentOnLockScreen(initialUser);
-            // Don't force the lock screen if verification deactivated the account
-            // (revoked, or admin-reset via the interceptor) and left no active
-            // user — that would strand a null user behind the PIN gate.
-            if (status !== "revoked" && userRef.current) {
-              setAuthStatus("locked");
-            }
-            return;
+          // Always re-verify on boot, even before a PIN is set — a revoked
+          // agent must not reach pinSetupRequired (and then setupPin's
+          // straight-to-unlocked transition) just because they killed the
+          // app before finishing PIN setup. A network failure here is not
+          // fatal to boot (there's no PIN gate to retry against yet); it's
+          // only enforced for real at the next unlockWithPin/switchAccount.
+          const status = await verifyAgentOnLockScreen(initialUser);
+          // Don't force the lock/setup screen if verification deactivated the
+          // account (revoked, or admin-reset via the interceptor) and left no
+          // active user — that would strand a null user behind the PIN gate.
+          if (status !== "revoked" && userRef.current) {
+            setAuthStatus(hasValidPin ? "locked" : "pinSetupRequired");
           }
-
-          setAuthStatus("pinSetupRequired");
           return;
         }
         setAuthStatus("unauthenticated");
@@ -303,82 +329,92 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (nextState) => {
-      if (
-        nextState === "background" &&
-        hasPinRef.current &&
-        userRef.current &&
-        (authStatusRef.current === "unlocked" ||
-          authStatusRef.current === "locked")
-      ) {
-        // A trusted handoff (camera, photo library) is expected to background
-        // the app for however long the agent takes — unlike the grace window
-        // below, which only covers brief, unbounded-duration-free system
-        // dialogs. Don't even arm the timestamp, so no later 'active' event
-        // can treat this as a real absence.
-        if (suppressAutoLockRef.current > 0) {
+      // This callback runs outside React's render tree — no ErrorBoundary can
+      // catch a throw here, so it must be caught and reported explicitly.
+      try {
+        if (
+          nextState === "background" &&
+          hasPinRef.current &&
+          userRef.current &&
+          (authStatusRef.current === "unlocked" ||
+            authStatusRef.current === "locked")
+        ) {
+          // A trusted handoff (camera, photo library) is expected to background
+          // the app for however long the agent takes — unlike the grace window
+          // below, which only covers brief, unbounded-duration-free system
+          // dialogs. Don't even arm the timestamp, so no later 'active' event
+          // can treat this as a real absence.
+          if (suppressAutoLockRef.current > 0) {
+            return;
+          }
+          // Defer the decision to (re-)lock until we come back: record when we
+          // left, whether we were unlocked or already on the lock screen. A
+          // transient background (e.g. a Bluetooth/permission system dialog, a
+          // notification pulldown) returns within AUTO_LOCK_GRACE_MS and must not
+          // force a re-verification that could interrupt in-progress PIN entry.
+          backgroundedAtRef.current = Date.now();
           return;
         }
-        // Defer the decision to (re-)lock until we come back: record when we
-        // left, whether we were unlocked or already on the lock screen. A
-        // transient background (e.g. a Bluetooth/permission system dialog, a
-        // notification pulldown) returns within AUTO_LOCK_GRACE_MS and must not
-        // force a re-verification that could interrupt in-progress PIN entry.
-        backgroundedAtRef.current = Date.now();
-        return;
-      }
 
-      if (nextState !== "active" || !hasPinRef.current || !userRef.current) {
-        return;
-      }
+        if (nextState !== "active" || !hasPinRef.current || !userRef.current) {
+          return;
+        }
 
-      if (suppressAutoLockRef.current > 0) {
-        // Still inside (or just exited) a trusted handoff — nothing was
-        // armed on the way out, but clear defensively in case of a race.
+        if (suppressAutoLockRef.current > 0) {
+          // Still inside (or just exited) a trusted handoff — nothing was
+          // armed on the way out, but clear defensively in case of a race.
+          backgroundedAtRef.current = null;
+          return;
+        }
+
+        const backgroundedAt = backgroundedAtRef.current;
         backgroundedAtRef.current = null;
-        return;
-      }
 
-      const backgroundedAt = backgroundedAtRef.current;
-      backgroundedAtRef.current = null;
+        const wasRealAbsence =
+          backgroundedAt !== null &&
+          Date.now() - backgroundedAt >= AUTO_LOCK_GRACE_MS;
 
-      const wasRealAbsence =
-        backgroundedAt !== null &&
-        Date.now() - backgroundedAt >= AUTO_LOCK_GRACE_MS;
+        // A brief blip (whether we were unlocked or already locked) leaves
+        // everything — including any digits already typed on the PIN screen —
+        // exactly as it was.
+        if (!wasRealAbsence) {
+          return;
+        }
 
-      // A brief blip (whether we were unlocked or already locked) leaves
-      // everything — including any digits already typed on the PIN screen —
-      // exactly as it was.
-      if (!wasRealAbsence) {
-        return;
-      }
-
-      if (authStatusRef.current === "unlocked") {
-        // A real absence while unlocked re-locks immediately. This only swaps
-        // the protected route to the PIN screen (app/_layout.tsx's
-        // Stack.Protected) — it must NOT go through `authStatus === 'loading'`,
-        // which unmounts the entire app tree instead of just navigating within
-        // it (see the `authStatus === 'loading'` render below).
-        authStatusRef.current = "locked";
-        setAuthStatus("locked");
-      }
-      // Otherwise we were already locked: re-verify below without touching
-      // `authStatus`, so the mounted PIN screen is never unmounted/remounted.
-
-      const activeUser = userRef.current;
-      void verifyAgentOnLockScreen(activeUser).then((status) => {
-        // Skip re-locking if verification deactivated the account (revoked or
-        // admin-reset) and there is no longer an active user; deactivateAccount
-        // has already routed to the correct screen. Also skip if the user
-        // unlocked via the PIN screen while this background verify was still
-        // in flight — re-locking would clobber a legitimate unlock.
-        if (
-          status !== "revoked" &&
-          userRef.current &&
-          authStatusRef.current !== "unlocked"
-        ) {
+        if (authStatusRef.current === "unlocked") {
+          // A real absence while unlocked re-locks immediately. This only swaps
+          // the protected route to the PIN screen (app/_layout.tsx's
+          // Stack.Protected) — it must NOT go through `authStatus === 'loading'`,
+          // which unmounts the entire app tree instead of just navigating within
+          // it (see the `authStatus === 'loading'` render below).
+          authStatusRef.current = "locked";
           setAuthStatus("locked");
         }
-      });
+        // Otherwise we were already locked: re-verify below without touching
+        // `authStatus`, so the mounted PIN screen is never unmounted/remounted.
+
+        const activeUser = userRef.current;
+        verifyAgentOnLockScreen(activeUser)
+          .then((status) => {
+            // Skip re-locking if verification deactivated the account (revoked or
+            // admin-reset) and there is no longer an active user; deactivateAccount
+            // has already routed to the correct screen. Also skip if the user
+            // unlocked via the PIN screen while this background verify was still
+            // in flight — re-locking would clobber a legitimate unlock.
+            if (
+              status !== "revoked" &&
+              userRef.current &&
+              authStatusRef.current !== "unlocked"
+            ) {
+              setAuthStatus("locked");
+            }
+          })
+          .catch((error) => {
+            captureException(error, { listener: "auth.appState.verify" });
+          });
+      } catch (error) {
+        captureException(error, { listener: "auth.appState" });
+      }
     });
 
     return () => subscription.remove();
@@ -415,19 +451,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     [hasPin],
   );
 
-  const switchAccount = useCallback(async (accountId: string) => {
-    await waitForOutboxIdle();
-    // Tear down per-agent sync/refresh state before rebinding the store to the
-    // next agent so no stale timer or refresh entry fires against it.
-    stopOutboxSync();
-    resetRefreshState();
-    await initPersistence();
-    const nextUser = await activateStoredAccount(accountId);
-    activateAgentStore(nextUser);
-    setUser(nextUser);
-    setAccounts(await getStoredAccounts());
-    setAuthStatus("unlocked");
-  }, []);
+  const switchAccount = useCallback(
+    async (accountId: string) => {
+      await waitForOutboxIdle();
+      // Tear down per-agent sync/refresh state before rebinding the store to
+      // the next agent so no stale timer or refresh entry fires against it.
+      stopOutboxSync();
+      resetRefreshState();
+      await initPersistence();
+      const nextUser = await activateStoredAccount(accountId);
+      activateAgentStore(nextUser);
+      userRef.current = nextUser;
+      setUser(nextUser);
+      setAccounts(await getStoredAccounts());
+
+      // Switching to a stored account must be just as gated as unlocking one
+      // with a PIN — otherwise a revoked or unreachable account would get
+      // straight through to "unlocked" with no server-side check at all.
+      // `user` is already pointed at nextUser above, so on anything but a
+      // clean "active" we must also move authStatus off of "unlocked"
+      // ourselves — otherwise an already-unlocked session would keep showing
+      // the new (unverified) account's data under the old authStatus.
+      const status = await verifyAgentOnLockScreen(nextUser);
+      if (status === "revoked" || !userRef.current) {
+        throw new SessionEndedError();
+      }
+      if (status === "unverified") {
+        setAuthStatus("locked");
+        throw new VerificationRequiredError();
+      }
+      setAuthStatus("unlocked");
+    },
+    [verifyAgentOnLockScreen],
+  );
 
   const logout = useCallback(async () => {
     if (!user) return;
@@ -470,6 +526,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       const status = await verifyAgentOnLockScreen(activeUser);
       if (status === "revoked" || !userRef.current) {
         throw new SessionEndedError();
+      }
+      if (status === "unverified") {
+        throw new VerificationRequiredError();
       }
 
       setAuthStatus("unlocked");

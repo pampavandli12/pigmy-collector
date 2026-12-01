@@ -50,7 +50,7 @@ test('shows a snackbar when customer refresh fails', async () => {
 });
 
 test('adds a transaction only once and updates selectors', () => {
-  const payload = { transactionId: 'tx', userId: 1, agentCode: 2, bankCode: 'B', collectedAmount: 75, schemename: 'P', schemeId: '38', collectiontype: 'cash', customerName: 'A', accountNumber: '3', bankType: 'banksoft' };
+  const payload = { transactionId: 'tx', userId: 1, agentCode: 2, bankCode: 'B', collectedAmount: 75, schemename: 'P', schemeId: '38', collectiontype: 'cash', customerName: 'A', accountNumber: '3', bankType: 'banksoft', agentName: 'Agent' };
   actions.addTransaction(payload);
   actions.addTransaction(payload);
   expect(todaysTransactionCount$.peek()).toBe(1);

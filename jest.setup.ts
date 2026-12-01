@@ -128,6 +128,13 @@ jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg', PNG: 'png', WEBP: 'webp' },
 }));
 
+jest.mock('@sentry/react-native', () => ({
+  init: jest.fn(),
+  captureException: jest.fn(),
+  addBreadcrumb: jest.fn(),
+  wrap: (component: unknown) => component,
+}));
+
 jest.mock('react-native-share', () => ({
   __esModule: true,
   default: {

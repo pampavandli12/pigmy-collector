@@ -1,6 +1,7 @@
 nodeLinker: hoisted
 strictPeerDependencies: false
 allowBuilds:
+  '@sentry/cli': true
   dtrace-provider: false
   protobufjs: true
   unrs-resolver: true
