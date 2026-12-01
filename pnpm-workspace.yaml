@@ -1,4 +1,6 @@
 nodeLinker: hoisted
 strictPeerDependencies: false
 allowBuilds:
+  dtrace-provider: false
+  protobufjs: true
   unrs-resolver: true
