@@ -4,7 +4,11 @@
  * current agent out. Backed by `providers/AuthProvider.tsx`'s account list.
  */
 import { CustomerAvatar } from '@/components/CustomerAvatar';
-import { useAuth } from '@/providers/AuthProvider';
+import {
+  SessionEndedError,
+  VerificationRequiredError,
+  useAuth,
+} from '@/providers/AuthProvider';
 import { getAgentAccountId } from '@/services/authStorage';
 import { userLogin } from '@/services/login';
 import { showSnackbar } from '@/utils/snackbar';
@@ -50,7 +54,18 @@ export function AgentAccountSwitcher() {
       await switchAccount(accountId);
       setAccountsVisible(false);
       showSnackbar('Agent account switched successfully.', { type: 'success' });
-    } catch {
+    } catch (error) {
+      // Both cases already route the app away from this dialog (to the lock
+      // screen or the session-ended fallback) and have already shown their
+      // own specific message — close the dialog without piling on a second,
+      // generic one.
+      if (
+        error instanceof SessionEndedError ||
+        error instanceof VerificationRequiredError
+      ) {
+        setAccountsVisible(false);
+        return;
+      }
       showSnackbar('Unable to switch agent account.', { type: 'error' });
     } finally {
       setLoading(false);

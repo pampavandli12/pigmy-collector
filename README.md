@@ -164,9 +164,21 @@ All endpoints, SecureStore keys, and the MMKV encryption key live in `utils/cons
 ```bash
 pnpm exec eas build --platform android --profile production
 pnpm exec eas submit --platform android --profile production   # upload to Play Store
+
+# or both in one step:
+pnpm exec eas build --platform android --profile production --auto-submit
 ```
 
-First-time Play Store submission needs a Google Play service account key (Play Console → Setup → API access → create service account, grant it release-manager access, download the JSON key) saved as `google-play-service-account.json` at the repo root (gitignored, referenced from `eas.json`'s `submit.production.android`). Google requires the very first release of a new app to be uploaded manually through the Play Console; after that, `eas submit` can push subsequent builds to the configured track.
+`eas.json`'s `build.production` profile builds a signed AAB (EAS auto-generates and manages the upload keystore on first build via Play App Signing); `submit.production` uploads it to the `internal` testing track for package `com.dailyapplabs.pigmycollector` (see `app.json`'s `android.package` / `ios.bundleIdentifier`).
+
+### One-time Play Store setup
+
+1. Create the app in [Play Console](https://play.google.com/console) with package name `com.dailyapplabs.pigmycollector`.
+2. Play Console → **Setup → API access** → link/create a Google Cloud project, then create a service account from there (or reuse an existing one shared across your other apps).
+3. In Play Console, grant that service account **release manager** (or finer-grained release) permissions for this app specifically — **Users and permissions → [service account] → Manage permissions → App permissions → add this app**, with at least "Release to testing tracks".
+4. In **Google Cloud Console → IAM & Admin → Service Accounts**, open the account → **Keys** tab → **Add Key → Create new key → JSON**. This downloads the key once — Google won't let you re-download it, so save it immediately.
+5. Move the downloaded file into the repo root as `google-play-service-account.json` (already gitignored; path is referenced from `eas.json`'s `submit.production.android.serviceAccountKeyPath`).
+6. Google requires the **first** release of a brand-new app to be uploaded manually through the Play Console UI (Testing → Internal testing → Create new release, upload the `.aab` downloaded from the EAS build page). After that initial manual upload exists, `eas submit` can push subsequent builds to the configured track automatically.
 
 ---
 

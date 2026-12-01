@@ -17,8 +17,26 @@ import BluetoothPrinterService, {
   PrinterDevice,
 } from "../services/BluetoothPrinterService";
 import { mmkv } from "../store/persistence";
+import { captureException } from "../utils/crashReporting";
 import { DEFAULT_PRINTER_STORAGE_KEY } from "../utils/constants";
 import { showSnackbar } from "../utils/snackbar";
+
+// Native event listener callbacks run outside React's render tree, so a throw
+// inside one would be an unhandled native-bridge exception that no
+// ErrorBoundary can catch. Wrap every one so it degrades to a reported error
+// instead of taking the whole app down.
+function safeListener<T extends (...args: never[]) => void>(
+  label: string,
+  handler: T,
+): T {
+  return ((...args: Parameters<T>) => {
+    try {
+      handler(...args);
+    } catch (error) {
+      captureException(error, { listener: label });
+    }
+  }) as T;
+}
 
 interface ConnectOptions {
   /** Skip the error snackbar — used for best-effort background auto-connect. */
@@ -87,37 +105,58 @@ export const PrinterProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   useEffect(() => {
-    const deviceFound = ExpoThermalPrinter.addListener("deviceFound", upsertDevice);
-    const scanStarted = ExpoThermalPrinter.addListener("scanStarted", () => {
-      setIsScanning(true);
-    });
-    const scanFinished = ExpoThermalPrinter.addListener("scanFinished", (payload) => {
-      clearScanTimeout();
-      if (payload.devices?.length) {
-        setAvailableDevices(payload.devices);
-      }
-      setIsScanning(false);
-    });
-    const paired = ExpoThermalPrinter.addListener("paired", upsertDevice);
-    const connected = ExpoThermalPrinter.addListener("connected", (device) => {
-      setIsConnected(true);
-      setConnectedDevice(device);
-      upsertDevice({ ...device, connected: true });
-    });
-    const disconnected = ExpoThermalPrinter.addListener("disconnected", () => {
-      setIsConnected(false);
-      setConnectedDevice(null);
-      setAvailableDevices((current) =>
-        current.map((device) => ({ ...device, connected: false }))
-      );
-    });
-    const connectionLost = ExpoThermalPrinter.addListener("connectionLost", () => {
-      setIsConnected(false);
-      setConnectedDevice(null);
-      setAvailableDevices((current) =>
-        current.map((device) => ({ ...device, connected: false }))
-      );
-    });
+    const deviceFound = ExpoThermalPrinter.addListener(
+      "deviceFound",
+      safeListener("printer.deviceFound", upsertDevice),
+    );
+    const scanStarted = ExpoThermalPrinter.addListener(
+      "scanStarted",
+      safeListener("printer.scanStarted", () => {
+        setIsScanning(true);
+      }),
+    );
+    const scanFinished = ExpoThermalPrinter.addListener(
+      "scanFinished",
+      safeListener("printer.scanFinished", (payload) => {
+        clearScanTimeout();
+        if (payload.devices?.length) {
+          setAvailableDevices(payload.devices);
+        }
+        setIsScanning(false);
+      }),
+    );
+    const paired = ExpoThermalPrinter.addListener(
+      "paired",
+      safeListener("printer.paired", upsertDevice),
+    );
+    const connected = ExpoThermalPrinter.addListener(
+      "connected",
+      safeListener("printer.connected", (device) => {
+        setIsConnected(true);
+        setConnectedDevice(device);
+        upsertDevice({ ...device, connected: true });
+      }),
+    );
+    const disconnected = ExpoThermalPrinter.addListener(
+      "disconnected",
+      safeListener("printer.disconnected", () => {
+        setIsConnected(false);
+        setConnectedDevice(null);
+        setAvailableDevices((current) =>
+          current.map((device) => ({ ...device, connected: false }))
+        );
+      }),
+    );
+    const connectionLost = ExpoThermalPrinter.addListener(
+      "connectionLost",
+      safeListener("printer.connectionLost", () => {
+        setIsConnected(false);
+        setConnectedDevice(null);
+        setAvailableDevices((current) =>
+          current.map((device) => ({ ...device, connected: false }))
+        );
+      }),
+    );
 
     return () => {
       clearScanTimeout();

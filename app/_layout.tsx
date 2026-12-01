@@ -20,9 +20,14 @@ import { MD3LightTheme, PaperProvider } from 'react-native-paper';
 import { AppSnackbar } from '../components/AppSnackbar';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { PrinterProvider } from '../contexts/PrinterContext';
+import { initCrashReporting } from '../utils/crashReporting';
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
+
+// As early as possible, before any provider mounts, so startup crashes are
+// captured too.
+initCrashReporting();
 
 const theme = {
   ...MD3LightTheme,

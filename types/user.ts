@@ -116,6 +116,7 @@ export const banksoftTransactionSchema = z
   .object({
     ...transactionFields,
     bankType: z.literal("banksoft"),
+    agentName: z.string().min(1),
   })
   .strict();
 

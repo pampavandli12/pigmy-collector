@@ -110,6 +110,7 @@ test('queues a banksoft deposit without finalAmount', () => {
     accountNumber: '3',
     transactionId: 'transaction-id',
     bankType: 'banksoft',
+    agentName: 'Agent',
   });
   expect(mockAddTransaction.mock.calls[0][0]).not.toHaveProperty('finalAmount');
 });

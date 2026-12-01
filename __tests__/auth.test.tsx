@@ -2,7 +2,12 @@ import * as SecureStore from 'expo-secure-store';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { AppState } from 'react-native';
-import { AuthProvider, SessionEndedError, useAuth } from '../providers/AuthProvider';
+import {
+  AuthProvider,
+  SessionEndedError,
+  VerificationRequiredError,
+  useAuth,
+} from '../providers/AuthProvider';
 import { authenticateAgent } from '../services/authenticate';
 import { notifyUnauthorized } from '../services/authSession';
 import { getAgentAccountId, saveAndActivateAccount } from '../services/authStorage';
@@ -210,7 +215,7 @@ test('unlockWithPin ends the session when it was deactivated mid-verification (e
   expect(result.current.user).toBeNull();
 });
 
-test('unlockWithPin still unlocks when verification fails for a transient reason (offline)', async () => {
+test('unlockWithPin blocks unlocking when verification cannot be completed (e.g. offline)', async () => {
   (SecureStore.getItemAsync as jest.Mock).mockImplementation((key: string) =>
     Promise.resolve(
       key === 'userInfo' ? JSON.stringify(user) : key === 'appPin' ? '123456' : null,
@@ -222,13 +227,142 @@ test('unlockWithPin still unlocks when verification fails for a transient reason
   const { result } = renderHook(() => useAuth(), { wrapper });
   await waitFor(() => expect(result.current.authStatus).toBe('locked'));
 
+  // The verify call is mandatory: a thrown error (network/server/schema) must
+  // NOT silently grant access. The PIN was correct and the session stays put
+  // on the lock screen so the agent can retry once back online.
   mockedAuthenticateAgent.mockRejectedValueOnce(new Error('Network Error'));
 
+  await act(async () => {
+    await expect(result.current.unlockWithPin('123456')).rejects.toThrow(
+      VerificationRequiredError,
+    );
+  });
+  expect(result.current.authStatus).toBe('locked');
+  expect(result.current.user).not.toBeNull();
+});
+
+test('logs out a revoked agent at boot even before a PIN has been set', async () => {
+  mockedAuthenticateAgent.mockResolvedValueOnce({
+    limitAmount: 50000,
+    isAgentRevoked: true,
+    lastDepositDate: '2026-06-19',
+    graceDays: 0,
+    offlineTransactionLimit: 5,
+  });
+  // No 'appPin' entry — this agent never finished PIN setup.
+  (SecureStore.getItemAsync as jest.Mock).mockImplementation((key: string) =>
+    Promise.resolve(key === 'userInfo' ? JSON.stringify(user) : null),
+  );
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <AuthProvider>{children}</AuthProvider>
+  );
+  const { result } = renderHook(() => useAuth(), { wrapper });
+  await waitFor(() => expect(result.current.authStatus).toBe('unauthenticated'));
+  expect(result.current.user).toBeNull();
+  expect(result.current.sessionNotice).toMatchObject({ reason: 'revoked' });
+});
+
+test('switchAccount blocks switching when verification cannot be completed', async () => {
+  const values = new Map<string, string>();
+  (SecureStore.getItemAsync as jest.Mock).mockImplementation((key: string) =>
+    Promise.resolve(values.get(key) ?? null),
+  );
+  (SecureStore.setItemAsync as jest.Mock).mockImplementation(
+    (key: string, value: string) => {
+      values.set(key, value);
+      return Promise.resolve();
+    },
+  );
+  (SecureStore.deleteItemAsync as jest.Mock).mockImplementation((key: string) => {
+    values.delete(key);
+    return Promise.resolve();
+  });
+
+  const other = {
+    ...user,
+    agentCode: 2,
+    agentName: 'Other',
+    phoneNumber: '9876543211',
+    accessToken: 'other-access',
+    refreshToken: 'other-refresh',
+  };
+  await saveAndActivateAccount(user);
+  await saveAndActivateAccount(other);
+  values.set('appPin', '123456');
+
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <AuthProvider>{children}</AuthProvider>
+  );
+  const { result } = renderHook(() => useAuth(), { wrapper });
+  await waitFor(() => expect(result.current.authStatus).toBe('locked'));
   await act(async () => {
     await expect(result.current.unlockWithPin('123456')).resolves.toBe(true);
   });
   expect(result.current.authStatus).toBe('unlocked');
-  expect(result.current.user).not.toBeNull();
+
+  mockedAuthenticateAgent.mockRejectedValueOnce(new Error('Network Error'));
+
+  await act(async () => {
+    await expect(
+      result.current.switchAccount(getAgentAccountId(user)),
+    ).rejects.toThrow(VerificationRequiredError);
+  });
+  // Must not be left "unlocked" showing the unverified target account.
+  expect(result.current.authStatus).toBe('locked');
+});
+
+test('switchAccount ends the session when the target account turns out to be revoked', async () => {
+  const values = new Map<string, string>();
+  (SecureStore.getItemAsync as jest.Mock).mockImplementation((key: string) =>
+    Promise.resolve(values.get(key) ?? null),
+  );
+  (SecureStore.setItemAsync as jest.Mock).mockImplementation(
+    (key: string, value: string) => {
+      values.set(key, value);
+      return Promise.resolve();
+    },
+  );
+  (SecureStore.deleteItemAsync as jest.Mock).mockImplementation((key: string) => {
+    values.delete(key);
+    return Promise.resolve();
+  });
+
+  const other = {
+    ...user,
+    agentCode: 2,
+    agentName: 'Other',
+    phoneNumber: '9876543211',
+    accessToken: 'other-access',
+    refreshToken: 'other-refresh',
+  };
+  await saveAndActivateAccount(user);
+  await saveAndActivateAccount(other);
+  values.set('appPin', '123456');
+
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <AuthProvider>{children}</AuthProvider>
+  );
+  const { result } = renderHook(() => useAuth(), { wrapper });
+  await waitFor(() => expect(result.current.authStatus).toBe('locked'));
+  await act(async () => {
+    await expect(result.current.unlockWithPin('123456')).resolves.toBe(true);
+  });
+  expect(result.current.authStatus).toBe('unlocked');
+
+  mockedAuthenticateAgent.mockResolvedValueOnce({
+    limitAmount: 50000,
+    isAgentRevoked: true,
+    lastDepositDate: '2026-06-19',
+    graceDays: 0,
+    offlineTransactionLimit: 5,
+  });
+
+  await act(async () => {
+    await expect(
+      result.current.switchAccount(getAgentAccountId(user)),
+    ).rejects.toThrow(SessionEndedError);
+  });
+  expect(result.current.sessionNotice).toMatchObject({ reason: 'revoked' });
 });
 
 test('locks the PIN after repeated incorrect attempts', async () => {
@@ -273,7 +407,13 @@ test('requires PIN setup for a migrated legacy session', async () => {
     expect(result.current.authStatus).toBe('pinSetupRequired'),
   );
   expect(result.current.user?.accessToken).toBe('legacy-token');
-  expect(result.current.user?.limitAmount).toBeNull();
+  // Boot now re-verifies even before a PIN is set (closing the gap where a
+  // revoked agent could otherwise reach pinSetupRequired unchecked), which
+  // also means the profile fields it refreshes are populated from that
+  // check's response immediately, rather than staying at their migration
+  // defaults until the next unlock.
+  expect(mockedAuthenticateAgent).toHaveBeenCalledWith('9876543210', null);
+  expect(result.current.user?.limitAmount).toBe(50000);
 });
 
 test('a fresh API login is unlocked when the device already has a PIN', async () => {
