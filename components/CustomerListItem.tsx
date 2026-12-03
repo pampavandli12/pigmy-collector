@@ -1,9 +1,9 @@
 /** One row in the customer list (`app/(tabs)/users.tsx`): avatar, name, and balance; memoized since the list can be long. */
-import { CustomerAvatar } from '@/components/CustomerAvatar';
-import { Customer } from '@/types/user';
-import React, { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
-import { Card, IconButton, Text } from 'react-native-paper';
+import { CustomerAvatar } from "@/components/CustomerAvatar";
+import { Customer } from "@/types/user";
+import React, { memo } from "react";
+import { StyleSheet, View } from "react-native";
+import { Card, IconButton, Text } from "react-native-paper";
 
 type CustomerListItemProps = {
   customer: Customer;
@@ -18,7 +18,7 @@ function CustomerListItemComponent({
   onPress,
   collectedToday,
 }: CustomerListItemProps) {
-  const customerName = customer.customerName?.trim() || 'Unknown Customer';
+  const customerName = customer.customerName?.trim() || "Unknown Customer";
 
   return (
     <Card
@@ -38,25 +38,25 @@ function CustomerListItemComponent({
 
           <View style={styles.customerDetails}>
             <Text
-              variant='titleMedium'
+              variant="titleMedium"
               style={styles.customerName}
               numberOfLines={1}
             >
               {customerName}
             </Text>
-            <Text variant='bodyMedium' style={styles.balance}>
+            <Text variant="bodyMedium" style={styles.balance}>
               Balance: ₹{Number(customer.currentBalance || 0).toFixed(2)}
             </Text>
-            <Text variant='bodyMedium' style={styles.account}>
+            <Text variant="bodyMedium" style={styles.account}>
               Acct: {customer.accountNumber}
             </Text>
           </View>
         </View>
 
         <IconButton
-          icon='chevron-right'
+          icon="chevron-right"
           size={24}
-          iconColor='#4A90E2'
+          iconColor="#4A90E2"
           style={styles.chevron}
         />
       </Card.Content>
@@ -83,23 +83,23 @@ export const CustomerListItem = memo(
 const styles = StyleSheet.create({
   customerCard: {
     marginBottom: 12,
-    backgroundColor: '#fff',
+    backgroundColor: "#fff",
     borderRadius: 12,
     elevation: 1,
   },
   collectedToday: {
-    backgroundColor: '#E8F5E9',
+    backgroundColor: "#975858",
   },
   cardContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingVertical: 8,
     paddingHorizontal: 12,
   },
   customerInfo: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     flex: 1,
   },
   avatar: {
@@ -112,17 +112,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   customerName: {
-    fontWeight: '700',
-    color: '#000',
+    fontWeight: "700",
+    color: "#000",
     marginBottom: 4,
   },
   balance: {
-    color: '#4A90E2',
+    color: "#4A90E2",
     fontSize: 14,
     marginBottom: 2,
   },
   account: {
-    color: '#4A90E2',
+    color: "#4A90E2",
     fontSize: 14,
   },
   chevron: {

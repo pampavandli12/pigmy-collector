@@ -8,7 +8,7 @@ import { observable } from '@legendapp/state';
 
 import { mmkv } from './persistence';
 
-import { Customer, OutboxItem } from '@/types/user';
+import { CollectionSummary, Customer, OutboxItem } from '@/types/user';
 import { AuthUser } from '@/types/auth';
 import { getAgentAccountId } from '@/services/authStorage';
 
@@ -24,6 +24,14 @@ interface AppState {
   isRefreshingCustomers: boolean;
 
   lastCustomerSync: number | null;
+
+  // Server-confirmed collection summary, cached so the collection-limit check
+  // (utils/collectionLimit.ts) can prefer it over a local outbox
+  // reconstruction. Not persisted — cheap to refetch, and the local fallback
+  // already covers "no network yet this session."
+  collectionSummary: CollectionSummary | null;
+
+  isRefreshingCollectionSummary: boolean;
 }
 
 function loadStorage<T>(key: string, fallback: T): T {
@@ -60,6 +68,10 @@ export const store$ = observable<AppState>({
   isRefreshingCustomers: false,
 
   lastCustomerSync: null,
+
+  collectionSummary: null,
+
+  isRefreshingCollectionSummary: false,
 });
 
 store$.customers.onChange(({ value }) => {
@@ -108,6 +120,8 @@ export function activateAgentStore(user: AuthUser, migrateLegacy = false) {
   store$.outbox.set(outbox);
   store$.searchQuery.set('');
   store$.isRefreshingCustomers.set(false);
+  store$.collectionSummary.set(null);
+  store$.isRefreshingCollectionSummary.set(false);
   store$.lastCustomerSync.set(
     loadStorage<number | null>(scopedKey('lastCustomerSync'), null),
   );

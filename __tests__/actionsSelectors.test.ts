@@ -1,10 +1,10 @@
-jest.mock('../services/user', () => ({ fetchCustomers: jest.fn() }));
+jest.mock('../services/user', () => ({ fetchCustomers: jest.fn(), fetchCollections: jest.fn() }));
 jest.mock('../store/syncEngine', () => ({ processOutbox: jest.fn(), cleanupOutbox: jest.fn() }));
 jest.mock('../utils/snackbar', () => ({ showSnackbar: jest.fn() }));
 
-import { fetchCustomers } from '../services/user';
+import { fetchCollections, fetchCustomers } from '../services/user';
 import { actions } from '../store/actions';
-import { customersCollectedTodayKeys$, pendingOutboxCount$, todaysCollectionAmount$, todaysTransactionCount$, todaysTransactions$, totalCustomerCount$ } from '../store/selectors';
+import { collectedTransactions$, customersCollectedTodayKeys$, pendingOutboxCount$, todaysTransactionCount$, todaysTransactions$, totalCustomerCount$, unsyncedTransactions$ } from '../store/selectors';
 import { store$ } from '../store/store';
 import { getCustomerKey } from '../utils/customerKey';
 import { showSnackbar } from '../utils/snackbar';
@@ -14,6 +14,8 @@ beforeEach(() => {
   store$.customers.set({});
   store$.outbox.set({});
   store$.isRefreshingCustomers.set(false);
+  store$.collectionSummary.set(null);
+  store$.isRefreshingCollectionSummary.set(false);
 });
 
 test('syncs and indexes fetched customers by account number and scheme', async () => {
@@ -54,7 +56,9 @@ test('adds a transaction only once and updates selectors', () => {
   actions.addTransaction(payload);
   actions.addTransaction(payload);
   expect(todaysTransactionCount$.peek()).toBe(1);
-  expect(todaysCollectionAmount$.peek()).toBe(75);
+  expect(
+    collectedTransactions$.peek().reduce((total, item) => total + item.collectedAmount, 0),
+  ).toBe(75);
   expect(todaysTransactions$.peek()[0]).toMatchObject({
     transactionId: 'tx',
     status: 'pending',
@@ -62,7 +66,7 @@ test('adds a transaction only once and updates selectors', () => {
   expect(totalCustomerCount$.peek()).toBe(0);
 });
 
-test('excludes a permanently-failed deposit from the daily collection amount but keeps it in history', () => {
+test('excludes a permanently-failed deposit from collectedTransactions$ but keeps it in history', () => {
   store$.outbox.old.set({
     payload: { transactionId: 'ok', userId: 1, agentCode: 2, bankCode: 'B', collectedAmount: 100, schemename: 'P', schemeId: '38', collectiontype: 'cash', customerName: 'A', accountNumber: '3' },
     status: 'synced',
@@ -79,8 +83,48 @@ test('excludes a permanently-failed deposit from the daily collection amount but
 
   // Visible in the transaction history...
   expect(todaysTransactionCount$.peek()).toBe(2);
-  // ...but the rejected amount must not count against the daily limit.
-  expect(todaysCollectionAmount$.peek()).toBe(100);
+  // ...but the rejected amount must not count toward the collection limit.
+  expect(collectedTransactions$.peek()).toEqual([{ collectedAmount: 100, createdAt: expect.any(Number) }]);
+});
+
+test('unsyncedTransactions$ excludes synced and permanently-failed items, includes pending/syncing/retryable-failed', () => {
+  const basePayload = { userId: 1, agentCode: 2, bankCode: 'B', collectedAmount: 10, schemename: 'P', schemeId: '38', collectiontype: 'cash', customerName: 'A', accountNumber: '3' };
+
+  store$.outbox.set({
+    synced: {
+      payload: { ...basePayload, transactionId: 'synced' },
+      status: 'synced',
+      retryCount: 0,
+      createdAt: Date.now(),
+    },
+    pending: {
+      payload: { ...basePayload, transactionId: 'pending' },
+      status: 'pending',
+      retryCount: 0,
+      createdAt: Date.now(),
+    },
+    syncing: {
+      payload: { ...basePayload, transactionId: 'syncing' },
+      status: 'syncing',
+      retryCount: 0,
+      createdAt: Date.now(),
+    },
+    retryableFailed: {
+      payload: { ...basePayload, transactionId: 'retryable-failed' },
+      status: 'failed',
+      retryCount: 1,
+      createdAt: Date.now(),
+    },
+    permanentlyFailed: {
+      payload: { ...basePayload, transactionId: 'permanently-failed' },
+      status: 'failed',
+      permanent: true,
+      retryCount: 1,
+      createdAt: Date.now(),
+    },
+  });
+
+  expect(unsyncedTransactions$.peek()).toHaveLength(3);
 });
 
 test('excludes a permanently-failed deposit from unsynced balance totals on refresh', async () => {
@@ -98,7 +142,7 @@ test('excludes a permanently-failed deposit from unsynced balance totals on refr
   expect(store$.customers[getCustomerKey('10', 'P')].currentBalance.peek()).toBe(1000);
 });
 
-test('keeps previous-day transactions out of today selectors', () => {
+test('keeps previous-day transactions out of today selectors, but collectedTransactions$ includes them', () => {
   const old = new Date();
   old.setDate(old.getDate() - 1);
   store$.outbox.old.set({
@@ -109,7 +153,10 @@ test('keeps previous-day transactions out of today selectors', () => {
   });
 
   expect(todaysTransactions$.peek()).toEqual([]);
-  expect(todaysCollectionAmount$.peek()).toBe(0);
+  // Unlike todaysTransactions$, collectedTransactions$ is not scoped to today
+  // — it's the full history used as the local fallback for the cumulative
+  // since-last-bank-deposit collection limit.
+  expect(collectedTransactions$.peek()).toEqual([{ collectedAmount: 25, createdAt: old.getTime() }]);
 });
 
 test('refuses deposits that are not a positive finite amount', () => {
@@ -405,4 +452,38 @@ test('clears the retry hold when a failed transaction is retried', () => {
     retryCount: 0,
     retryHeld: false,
   });
+});
+
+test('syncCollectionSummary caches the fetched summary', async () => {
+  (fetchCollections as jest.Mock).mockResolvedValue({
+    totalTransactions: 2,
+    totalAmountCollected: 1500,
+  });
+
+  await actions.syncCollectionSummary(1, 'B', 3);
+
+  expect(fetchCollections).toHaveBeenCalledWith({ agentCode: 1, bankCode: 'B', graceDays: 3 });
+  expect(store$.collectionSummary.peek()).toEqual({
+    totalTransactions: 2,
+    totalAmountCollected: 1500,
+  });
+  expect(store$.isRefreshingCollectionSummary.peek()).toBe(false);
+});
+
+test('syncCollectionSummary guards against concurrent calls', async () => {
+  store$.isRefreshingCollectionSummary.set(true);
+
+  await actions.syncCollectionSummary(1, 'B', 3);
+
+  expect(fetchCollections).not.toHaveBeenCalled();
+});
+
+test('syncCollectionSummary leaves the cached summary unchanged and does not throw on failure', async () => {
+  (fetchCollections as jest.Mock).mockRejectedValue(new Error('offline'));
+
+  await expect(actions.syncCollectionSummary(1, 'B', 3)).resolves.toBeUndefined();
+
+  expect(store$.collectionSummary.peek()).toBeNull();
+  expect(store$.isRefreshingCollectionSummary.peek()).toBe(false);
+  expect(showSnackbar).not.toHaveBeenCalled();
 });

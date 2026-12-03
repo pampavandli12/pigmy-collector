@@ -7,7 +7,7 @@
  */
 import { getAgentAccountId } from "@/services/authStorage";
 import { isRegisteredBankType } from "@/services/banks/registry";
-import { fetchCustomers } from "@/services/user";
+import { fetchCollections, fetchCustomers } from "@/services/user";
 import { getActiveAgentId, store$ } from "./store";
 
 import { Customer, OutboxItem, transactionPayloadSchema } from "@/types/user";
@@ -146,6 +146,27 @@ export const actions = {
     // Remove only malformed persisted records; valid transactions are retained.
     cleanupOutbox();
     return true;
+  },
+
+  async syncCollectionSummary(agentCode: number, bankCode: string, graceDays: number) {
+    if (store$.isRefreshingCollectionSummary.peek()) {
+      return;
+    }
+
+    store$.isRefreshingCollectionSummary.set(true);
+
+    try {
+      const summary = await fetchCollections({ agentCode, bankCode, graceDays });
+      store$.collectionSummary.set(summary);
+    } catch (error) {
+      // Silent: offline/failed is the expected, common case for this background
+      // prefetch, and the collection-limit check already falls back to the
+      // local outbox when no summary is cached — a user-facing error here
+      // would be noisy for a normal offline session.
+      console.warn("Failed to refresh collection summary:", error);
+    } finally {
+      store$.isRefreshingCollectionSummary.set(false);
+    }
   },
 
   retryFailedTransactions() {

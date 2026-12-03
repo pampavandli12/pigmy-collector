@@ -26,9 +26,10 @@ import { CustomerListItem } from '@/components/CustomerListItem';
 import { store$ } from '@/store/store';
 
 import {
+  collectedTransactions$,
   customersCollectedTodayKeys$,
   filteredCustomers$,
-  todaysCollectionAmount$,
+  unsyncedTransactions$,
 } from '@/store/selectors';
 
 import { useCustomerVoiceSearch } from '@/hooks/useCustomerVoiceSearch';
@@ -40,6 +41,7 @@ import { Customer } from '@/types/user';
 import {
   COLLECTION_LIMIT_EXCEEDED_MESSAGE,
   evaluateCollectionLimit,
+  resolveCollectedAmount,
 } from '@/utils/collectionLimit';
 import { isCustomerCollectedToday } from '@/utils/customerCollection';
 import { getCustomerKey } from '@/utils/customerKey';
@@ -51,7 +53,9 @@ import { showSnackbar } from '@/utils/snackbar';
 
 export default function Users() {
   const customers = useSelector(filteredCustomers$);
-  const todaysCollected = useSelector(todaysCollectionAmount$);
+  const collectionSummary = useSelector(store$.collectionSummary);
+  const allLocalTransactions = useSelector(collectedTransactions$);
+  const unsyncedLocalTransactions = useSelector(unsyncedTransactions$);
   const collectedTodayKeys = useSelector(customersCollectedTodayKeys$);
   const photosByKey = useCustomerPhotosBatch(
     customers.map((customer) => ({
@@ -96,7 +100,8 @@ export default function Users() {
       return;
     }
     void actions.syncCustomers(agentCode, bankCode);
-  }, [agentCode, bankCode]);
+    void actions.syncCollectionSummary(agentCode, bankCode, user?.graceDays ?? 0);
+  }, [agentCode, bankCode, user?.graceDays]);
 
   useEffect(() => {
     if (agentCode === undefined || !bankCode) {
@@ -106,6 +111,13 @@ export default function Users() {
     setHasAttemptedInitialLoad(true);
     loadCustomers();
   }, [agentCode, bankCode, loadCustomers]);
+
+  const collectedAmount = resolveCollectedAmount(
+    collectionSummary,
+    allLocalTransactions,
+    unsyncedLocalTransactions,
+    user?.lastDepositDate,
+  );
 
   const handleCustomerPress = useCallback(
     (customer: Customer) => {
@@ -124,7 +136,7 @@ export default function Users() {
 
       const collectionLimit = evaluateCollectionLimit(
         user?.limitAmount,
-        todaysCollected,
+        collectedAmount,
       );
 
       if (!collectionLimit.allowed) {
@@ -154,7 +166,7 @@ export default function Users() {
         },
       });
     },
-    [router, todaysCollected, user?.graceDays, user?.lastDepositDate, user?.limitAmount],
+    [router, collectedAmount, user?.graceDays, user?.lastDepositDate, user?.limitAmount],
   );
 
   const handleSearchChange = useCallback((text: string) => {

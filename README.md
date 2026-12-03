@@ -21,7 +21,7 @@ An offline-first Expo / React Native app that field agents use to record daily p
 - **Customer list & search**, with per-customer running balance and a locally cached profile photo (camera or gallery).
 - **Deposit capture that works offline** — a deposit is written to a local queue immediately (optimistic balance update) and synced to the backend in the background whenever connectivity is available.
 - **Multi-bank backend support** — the same deposit screen posts to different backend shapes depending on the agent's bank (`banksoft`, `peocit`, `sledger` today), without screen-level branching.
-- **Deposit guardrails** — a configurable per-agent daily collection limit and a grace-period check run before a deposit can be queued.
+- **Deposit guardrails** — a configurable per-agent collection limit (cumulative since the agent's last bank deposit, validated against the server when reachable) and a grace-period check run before a deposit can be queued.
 - **Bluetooth thermal receipt printing** (ESC/POS, Android only) via a custom native Expo module, plus PDF and WhatsApp/SMS receipt sharing.
 - **Proactive session management** — the access token is refreshed ahead of its own expiry instead of waiting for a request to fail, and a dead session (revoked token, 401) signs the agent out automatically.
 

@@ -1,8 +1,9 @@
 /**
  * Derived (`computed`) read-only views over `store$`: filtered customer
- * search results, today's transactions/collection total/count, and total
- * customer count. Screens read these via `useSelector` instead of deriving
- * the same logic ad hoc.
+ * search results, today's transactions/count, the full/unsynced collected-
+ * transaction history (for the collection-limit check), and total customer
+ * count. Screens read these via `useSelector` instead of deriving the same
+ * logic ad hoc.
  */
 import { computed } from '@legendapp/state';
 
@@ -51,28 +52,6 @@ export const todaysTransactions$ = computed(() => {
     }));
 });
 /**
- * Today's Total Collection
- */
-/**
- * Today's Collection Amount
- *
- * Feeds the daily collection-limit check (utils/collectionLimit.ts), so a
- * permanently-failed deposit (4xx rejection / unsupported bank type) — which
- * will never actually be collected — must NOT count against it, even though it
- * still shows up in todaysTransactions$'s history for visibility.
- */
-export const todaysCollectionAmount$ = computed(() => {
-  const transactions = todaysTransactions$.get();
-
-  return transactions.reduce((total, item) => {
-    if (item.status === 'failed' && item.permanent) {
-      return total;
-    }
-    return total + Number(item.collectedAmount || 0);
-  }, 0);
-});
-
-/**
  * Today's Transaction Count
  */
 export const todaysTransactionCount$ = computed(() => {
@@ -89,7 +68,7 @@ export const totalCustomerCount$ = computed(() => {
  *
  * Keyed by `getCustomerKey`, for highlighting rows in the Users list.
  * Excludes permanently-failed items (4xx rejection / unsupported bank type) —
- * same exclusion todaysCollectionAmount$ uses, since no money actually moved.
+ * same exclusion collectedTransactions$ uses, since no money actually moved.
  */
 export const customersCollectedTodayKeys$ = computed(() => {
   const keys = new Set<string>();
@@ -121,4 +100,51 @@ export const pendingOutboxCount$ = computed(() => {
       item.status !== 'synced' &&
       !(item.status === 'failed' && item.permanent),
   ).length;
+});
+
+/**
+ * Collected Transactions (full history)
+ *
+ * Every valid, non-permanently-failed outbox transaction ever queued — not
+ * scoped to today, unlike todaysTransactions$. Used by
+ * utils/collectionLimit.ts's sumCollectedSinceLastDeposit as the full local
+ * reconstruction of the agent's collected total when no server collection
+ * summary is cached yet (offline, not fetched, or the last fetch failed).
+ */
+export const collectedTransactions$ = computed(() => {
+  const outbox = store$.outbox.get();
+
+  return Object.values(outbox)
+    .filter(
+      (item) => isValidOutboxItem(item) && !(item.status === 'failed' && item.permanent),
+    )
+    .map((item) => ({
+      collectedAmount: item.payload.collectedAmount,
+      createdAt: item.createdAt,
+    }));
+});
+
+/**
+ * Unsynced Transactions
+ *
+ * Outbox items the server can't know about yet: same "still unsynced and may
+ * yet sync" definition pendingOutboxCount$ uses (excludes synced items and
+ * permanent failures). Added on top of a cached server collection summary
+ * (utils/collectionLimit.ts's resolveCollectedAmount) so a locally-queued-
+ * but-unsynced deposit still counts toward the limit immediately.
+ */
+export const unsyncedTransactions$ = computed(() => {
+  const outbox = store$.outbox.get();
+
+  return Object.values(outbox)
+    .filter(
+      (item) =>
+        isValidOutboxItem(item) &&
+        item.status !== 'synced' &&
+        !(item.status === 'failed' && item.permanent),
+    )
+    .map((item) => ({
+      collectedAmount: item.payload.collectedAmount,
+      createdAt: item.createdAt,
+    }));
 });

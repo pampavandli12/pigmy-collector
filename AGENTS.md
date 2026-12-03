@@ -102,28 +102,40 @@ register it in the `adapters` array in `registry.ts`, and keep shared fields in
 
 ## Deposit limits & grace period
 
-Before a deposit can be queued, `app/userDetail.tsx` runs two independent, fail-open checks
-against data from the authenticate response:
+Before a deposit can be queued, `app/userDetail.tsx` and `app/(tabs)/users.tsx` run two fail-open
+checks against data from the authenticate response. Both read `lastDepositDate`, but apply
+different rules — elapsed time vs. cumulative amount — so they are not fully independent of each
+other's data, even though each can block on its own:
 
-- `utils/collectionLimit.ts` (`evaluateCollectionLimit`) — the agent's per-agent daily
-  collection limit (`limitAmount`) vs. today's already-collected amount. A missing/invalid
-  limit means no limit is enforced (fails open), so bad or absent backend data never blocks a
-  deposit.
+- `utils/collectionLimit.ts` (`evaluateCollectionLimit`) — the agent's per-agent collection limit
+  (`limitAmount`) vs. how much the agent has collected since they last physically deposited cash at
+  the bank (`lastDepositDate`), not a calendar-day total. That collected amount comes from
+  `resolveCollectedAmount`: it prefers the server's `fetchCollections` summary, cached in
+  `store$.collectionSummary` by `actions.syncCollectionSummary` (fetched from
+  `app/(tabs)/users.tsx`), plus any local outbox deposits not yet synced (the server can't know
+  about those yet); when no summary is cached (offline, not fetched, or the last fetch failed), it
+  falls back to `sumCollectedSinceLastDeposit` over the full local outbox history
+  (`collectedTransactions$`). A missing/invalid `limitAmount` means no limit is enforced (fails
+  open), so bad or absent backend data never blocks a deposit.
 - `utils/gracePeriod.ts` (`evaluateGracePeriod`) — the agent's grace-period deadline
   (`lastDepositDate` + `graceDays`). Only a positively computed, elapsed deadline blocks a
   deposit; missing/unparseable data fails open.
 
-Respect both when touching deposit creation in `app/userDetail.tsx`.
+Respect both when touching deposit creation in `app/userDetail.tsx` or the pre-navigation gate in
+`app/(tabs)/users.tsx`.
 
 ## State, Offline Sync & SQLite
 
 Primary app state uses `@legendapp/state` in `store/store.ts`. `customers` and `outbox` persist
-to MMKV through `store/persistence.ts`. `customers` is keyed by the composite
+to MMKV through `store/persistence.ts`; `collectionSummary` (the cached `fetchCollections` result)
+does not persist — it's cheap to refetch, and the collection-limit check already falls back to the
+local outbox when nothing is cached. `customers` is keyed by the composite
 `` `${accountNumber}:${schemeId}` `` (`utils/customerKey.ts`'s `getCustomerKey`), not by bare
 `accountNumber` — the same customer can hold multiple schemes under one account number, and a
 bare-accountNumber key would collide between them. `store/selectors.ts` computes filtered customers
-(`filteredCustomers$`), today's transactions and totals (`todaysTransactions$`,
-`todaysCollectionAmount$`, `todaysTransactionCount$`), and customer counts
+(`filteredCustomers$`), today's transactions and count (`todaysTransactions$`,
+`todaysTransactionCount$`), the full/unsynced collected-transaction history for the collection-limit
+check (`collectedTransactions$`, `unsyncedTransactions$`), and customer counts
 (`totalCustomerCount$`). `zustand` (`store/snackbarStore.ts`) is used only for the global
 snackbar — it holds no app data; prefer Legend State for anything customer- or
 transaction-related.

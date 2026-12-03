@@ -32,7 +32,7 @@ jest.mock('../services/user', () => ({
   }),
 }));
 jest.mock('../store/actions', () => ({
-  actions: { syncCustomers: jest.fn(), addTransaction: jest.fn() },
+  actions: { syncCustomers: jest.fn(), syncCollectionSummary: jest.fn(), addTransaction: jest.fn() },
 }));
 jest.mock('../components/PrinterManager', () => {
   const { Text } = require('react-native');
@@ -57,6 +57,7 @@ import SignIn from '../app/index';
 import PrinterScreen from '../app/printer';
 import UserDetail from '../app/userDetail';
 import { store$ } from '../store/store';
+import { COLLECTION_LIMIT_EXCEEDED_MESSAGE } from '../utils/collectionLimit';
 
 const wrapper = ({ children }: { children: React.ReactNode }) => (
   <PaperProvider>{children}</PaperProvider>
@@ -76,6 +77,7 @@ beforeEach(() => {
   store$.customers.set({});
   store$.outbox.set({});
   store$.searchQuery.set('');
+  store$.collectionSummary.set(null);
   mockedFetchCollections.mockResolvedValue({
     totalTransactions: 0,
     totalAmountCollected: 0,
@@ -177,11 +179,17 @@ test('blocks direct access to the deposit form after grace days expire', () => {
   jest.useRealTimers();
 });
 
-test('blocks direct access to the deposit form when the daily limit is reached', () => {
+test('blocks direct access to the deposit form when the collection limit is reached', () => {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const year = yesterday.getFullYear();
+  const month = String(yesterday.getMonth() + 1).padStart(2, '0');
+  const day = String(yesterday.getDate()).padStart(2, '0');
+
   mockAuthUser = {
     agentCode: 1,
     bankCode: 'B',
-    lastDepositDate: '2099-01-01',
+    lastDepositDate: `${year}-${month}-${day}`,
     graceDays: 3,
     limitAmount: 50000,
   };
@@ -207,10 +215,6 @@ test('blocks direct access to the deposit form when the daily limit is reached',
 
   const screen = render(<UserDetail />, { wrapper });
 
-  expect(
-    screen.getByText(
-      'Daily collection limit exceeded. Please deposit the collected amount to the bank.',
-    ),
-  ).toBeTruthy();
+  expect(screen.getByText(COLLECTION_LIMIT_EXCEEDED_MESSAGE)).toBeTruthy();
   expect(screen.queryByText('Deposit Details')).toBeNull();
 });

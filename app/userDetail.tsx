@@ -14,8 +14,9 @@ import {
 } from "@/services/banks/registry";
 import { actions } from "@/store/actions";
 import {
+  collectedTransactions$,
   pendingOutboxCount$,
-  todaysCollectionAmount$,
+  unsyncedTransactions$,
 } from "@/store/selectors";
 import { store$ } from "@/store/store";
 import {
@@ -27,6 +28,7 @@ import {
 import {
   COLLECTION_LIMIT_EXCEEDED_MESSAGE,
   evaluateCollectionLimit,
+  resolveCollectedAmount,
 } from "@/utils/collectionLimit";
 import { getCustomerKey } from "@/utils/customerKey";
 import { parseDepositAmount } from "@/utils/depositAmount";
@@ -81,7 +83,15 @@ export default function UserDetail() {
   const storedCustomer = useSelector(
     store$.customers[getCustomerKey(accountNumber, routeSchemeId)],
   );
-  const todaysCollected = useSelector(todaysCollectionAmount$);
+  const collectionSummary = useSelector(store$.collectionSummary);
+  const allLocalTransactions = useSelector(collectedTransactions$);
+  const unsyncedLocalTransactions = useSelector(unsyncedTransactions$);
+  const collectedAmount = resolveCollectedAmount(
+    collectionSummary,
+    allLocalTransactions,
+    unsyncedLocalTransactions,
+    user?.lastDepositDate,
+  );
   const pendingOutboxCount = useSelector(pendingOutboxCount$);
   const netInfo = useNetInfo();
   // Mirrors store/syncEngine.ts isOffline(); unknown connectivity counts as offline.
@@ -127,7 +137,7 @@ export default function UserDetail() {
   );
   const collectionLimit = evaluateCollectionLimit(
     user?.limitAmount,
-    todaysCollected,
+    collectedAmount,
   );
   const offlineLimit = evaluateOfflineTransactionLimit(
     user?.offlineTransactionLimit,
@@ -178,7 +188,7 @@ export default function UserDetail() {
       }
       const currentCollectionLimit = evaluateCollectionLimit(
         user?.limitAmount,
-        todaysCollected,
+        collectedAmount,
         numericAmount,
       );
 

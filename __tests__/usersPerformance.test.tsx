@@ -27,7 +27,7 @@ jest.mock('../providers/AuthProvider', () => ({
   useAuth: () => ({ user: mockAuthUser }),
 }));
 jest.mock('@/store/actions', () => ({
-  actions: { syncCustomers: jest.fn() },
+  actions: { syncCustomers: jest.fn(), syncCollectionSummary: jest.fn() },
 }));
 jest.mock('../utils/snackbar', () => ({ showSnackbar: jest.fn() }));
 jest.mock('../hooks/useCustomerVoiceSearch', () => ({
