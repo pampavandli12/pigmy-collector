@@ -6,6 +6,7 @@
  */
 import { computed } from '@legendapp/state';
 
+import { getCustomerKey } from '@/utils/customerKey';
 import { isToday } from '@/utils/isToday';
 import { isValidOutboxItem } from './outboxPolicy';
 
@@ -81,6 +82,26 @@ export const todaysTransactionCount$ = computed(() => {
 // Total customer count
 export const totalCustomerCount$ = computed(() => {
   return Object.keys(store$.customers.get()).length;
+});
+
+/**
+ * Customers with a deposit collected today
+ *
+ * Keyed by `getCustomerKey`, for highlighting rows in the Users list.
+ * Excludes permanently-failed items (4xx rejection / unsupported bank type) —
+ * same exclusion todaysCollectionAmount$ uses, since no money actually moved.
+ */
+export const customersCollectedTodayKeys$ = computed(() => {
+  const keys = new Set<string>();
+
+  todaysTransactions$.get().forEach((item) => {
+    if (item.status === 'failed' && item.permanent) {
+      return;
+    }
+    keys.add(getCustomerKey(item.accountNumber, item.schemeId));
+  });
+
+  return keys;
 });
 
 /**

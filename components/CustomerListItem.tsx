@@ -9,17 +9,22 @@ type CustomerListItemProps = {
   customer: Customer;
   photoUri?: string | null;
   onPress: (customer: Customer) => void;
+  collectedToday?: boolean;
 };
 
 function CustomerListItemComponent({
   customer,
   photoUri,
   onPress,
+  collectedToday,
 }: CustomerListItemProps) {
   const customerName = customer.customerName?.trim() || 'Unknown Customer';
 
   return (
-    <Card style={styles.customerCard} onPress={() => onPress(customer)}>
+    <Card
+      style={[styles.customerCard, collectedToday && styles.collectedToday]}
+      onPress={() => onPress(customer)}
+    >
       <Card.Content style={styles.cardContent}>
         <View style={styles.customerInfo}>
           <CustomerAvatar
@@ -71,7 +76,8 @@ export const CustomerListItem = memo(
     previous.customer.userId === next.customer.userId &&
     previous.customer.agentCode === next.customer.agentCode &&
     previous.customer.bankCode === next.customer.bankCode &&
-    previous.customer.mobilenumber === next.customer.mobilenumber,
+    previous.customer.mobilenumber === next.customer.mobilenumber &&
+    previous.collectedToday === next.collectedToday,
 );
 
 const styles = StyleSheet.create({
@@ -80,6 +86,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 12,
     elevation: 1,
+  },
+  collectedToday: {
+    backgroundColor: '#E8F5E9',
   },
   cardContent: {
     flexDirection: 'row',

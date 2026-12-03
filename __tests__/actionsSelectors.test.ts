@@ -4,7 +4,7 @@ jest.mock('../utils/snackbar', () => ({ showSnackbar: jest.fn() }));
 
 import { fetchCustomers } from '../services/user';
 import { actions } from '../store/actions';
-import { pendingOutboxCount$, todaysCollectionAmount$, todaysTransactionCount$, todaysTransactions$, totalCustomerCount$ } from '../store/selectors';
+import { customersCollectedTodayKeys$, pendingOutboxCount$, todaysCollectionAmount$, todaysTransactionCount$, todaysTransactions$, totalCustomerCount$ } from '../store/selectors';
 import { store$ } from '../store/store';
 import { getCustomerKey } from '../utils/customerKey';
 import { showSnackbar } from '../utils/snackbar';
@@ -318,6 +318,63 @@ test('counts pending outbox items regardless of age, unlike todaysTransactionCou
   // todaysTransactionCount$ below. Synced and permanently-failed items don't.
   expect(pendingOutboxCount$.peek()).toBe(4);
   expect(todaysTransactionCount$.peek()).toBe(5);
+});
+
+test('collects today keys from pending/syncing/synced/transient-failed items but excludes permanent failures', () => {
+  const basePayload = {
+    userId: 1,
+    agentCode: 2,
+    bankCode: 'B',
+    collectedAmount: 10,
+    schemename: 'P',
+    schemeId: '38',
+    collectiontype: 'cash',
+    customerName: 'A',
+    accountNumber: '3',
+  };
+
+  store$.outbox.set({
+    pending: {
+      payload: { ...basePayload, transactionId: 'pending' },
+      status: 'pending',
+      retryCount: 0,
+      createdAt: Date.now(),
+    },
+    permanentlyFailed: {
+      payload: { ...basePayload, transactionId: 'rejected', accountNumber: '99' },
+      status: 'failed',
+      permanent: true,
+      retryCount: 1,
+      createdAt: Date.now(),
+    },
+  });
+
+  expect(customersCollectedTodayKeys$.peek()).toEqual(new Set([getCustomerKey('3', '38')]));
+});
+
+test('excludes previous-day outbox items from collected-today keys', () => {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+
+  store$.outbox.old.set({
+    payload: {
+      transactionId: 'old',
+      userId: 1,
+      agentCode: 2,
+      bankCode: 'B',
+      collectedAmount: 10,
+      schemename: 'P',
+      schemeId: '38',
+      collectiontype: 'cash',
+      customerName: 'A',
+      accountNumber: '3',
+    },
+    status: 'synced',
+    retryCount: 0,
+    createdAt: yesterday.getTime(),
+  });
+
+  expect(customersCollectedTodayKeys$.peek()).toEqual(new Set());
 });
 
 test('clears the retry hold when a failed transaction is retried', () => {

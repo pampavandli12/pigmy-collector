@@ -25,7 +25,11 @@ import {
 import { CustomerListItem } from '@/components/CustomerListItem';
 import { store$ } from '@/store/store';
 
-import { filteredCustomers$, todaysCollectionAmount$ } from '@/store/selectors';
+import {
+  customersCollectedTodayKeys$,
+  filteredCustomers$,
+  todaysCollectionAmount$,
+} from '@/store/selectors';
 
 import { useCustomerVoiceSearch } from '@/hooks/useCustomerVoiceSearch';
 import { useCustomerPhotosBatch } from '@/hooks/useCustomerPhoto';
@@ -37,6 +41,7 @@ import {
   COLLECTION_LIMIT_EXCEEDED_MESSAGE,
   evaluateCollectionLimit,
 } from '@/utils/collectionLimit';
+import { isCustomerCollectedToday } from '@/utils/customerCollection';
 import { getCustomerKey } from '@/utils/customerKey';
 import {
   evaluateGracePeriod,
@@ -47,6 +52,7 @@ import { showSnackbar } from '@/utils/snackbar';
 export default function Users() {
   const customers = useSelector(filteredCustomers$);
   const todaysCollected = useSelector(todaysCollectionAmount$);
+  const collectedTodayKeys = useSelector(customersCollectedTodayKeys$);
   const photosByKey = useCustomerPhotosBatch(
     customers.map((customer) => ({
       bankCode: customer.bankCode,
@@ -169,9 +175,14 @@ export default function Users() {
           ] ?? null
         }
         onPress={handleCustomerPress}
+        collectedToday={isCustomerCollectedToday(
+          item.lastDepositDate,
+          getCustomerKey(item.accountNumber, item.schemeId),
+          collectedTodayKeys,
+        )}
       />
     ),
-    [handleCustomerPress, photosByKey],
+    [collectedTodayKeys, handleCustomerPress, photosByKey],
   );
 
   return (

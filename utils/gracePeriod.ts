@@ -27,7 +27,7 @@ function createLocalDate(year: number, month: number, day: number) {
   return date;
 }
 
-function parseDepositDate(value: string) {
+export function parseDepositDate(value: string) {
   const trimmed = value.trim();
   const isoMatch = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(trimmed);
   const dayFirstMatch = /^(\d{2})-(\d{2})-(\d{4})$/.exec(trimmed);
