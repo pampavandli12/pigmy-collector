@@ -3,8 +3,8 @@
  * today's local outbox entries first (instant, covers an offline/unsynced
  * deposit) and falling back to the server-confirmed `lastDepositDate`.
  */
-import { parseDepositDate } from './gracePeriod';
-import { isToday } from './isToday';
+import { parseDepositDate } from "./gracePeriod";
+import { isToday } from "./isToday";
 
 export function isCustomerCollectedToday(
   lastDepositDate: string,

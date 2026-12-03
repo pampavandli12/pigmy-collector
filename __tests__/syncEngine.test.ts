@@ -53,7 +53,7 @@ test('marks failed syncs and shows an error snackbar', async () => {
   store$.outbox['tx-1'].set({ payload, status: 'pending', retryCount: 0, createdAt: Date.now() });
   await processOutbox();
   expect(store$.outbox['tx-1'].peek()).toMatchObject({ status: 'failed', retryCount: 1 });
-  expect(showSnackbar).toHaveBeenCalledWith('Transaction sync failed: Server unavailable', { type: 'error' });
+  expect(showSnackbar).toHaveBeenCalledWith('Transaction sync failed: Server unavailable', { type: 'error', duration: 4000 });
 });
 
 test('removes malformed persisted entries before attempting sync', async () => {
@@ -276,6 +276,13 @@ test('holds a client rejection until it is manually retried', async () => {
     status: 'failed',
     retryHeld: true,
   });
+  // A permanent failure's snackbar stays up longer than a transient one's,
+  // matching the duration other blocking messages (grace period/collection
+  // limit) use — easy to miss otherwise right after the deposit screen.
+  expect(showSnackbar).toHaveBeenCalledWith(
+    expect.stringContaining('Transaction sync failed'),
+    { type: 'error', duration: 6000 },
+  );
 });
 
 test('reverts the customer balance once a deposit permanently fails, but not on a transient failure', async () => {

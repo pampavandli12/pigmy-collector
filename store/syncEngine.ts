@@ -120,12 +120,33 @@ async function runOutboxPass() {
       if (failure.permanent && !item.balanceReverted) {
         revertCustomerBalanceForFailedTransaction(item.payload, item.createdAt);
         failure.balanceReverted = true;
+        // A permanently-rejected transaction is also excluded from the
+        // "collected today" highlight and the collection-limit totals
+        // (store/selectors.ts) — logged here so a bank-specific backend
+        // rejection is visible instead of silently looking like a client bug.
+        console.warn(
+          'Transaction permanently failed to sync:',
+          item.payload.bankType,
+          item.payload.transactionId,
+          message,
+        );
       }
 
       store$.outbox[txId].assign(failure);
 
       if (notifyOnFailure) {
-        showSnackbar(`Transaction sync failed: ${message}`, { type: 'error' });
+        showSnackbar(`Transaction sync failed: ${message}`, {
+          type: 'error',
+          // Matches the duration other blocking messages use
+          // (GRACE_PERIOD_EXCEEDED_MESSAGE/COLLECTION_LIMIT_EXCEEDED_MESSAGE)
+          // for a permanent failure — the default 4s is easy to miss right as
+          // the agent navigates from the deposit success screen back to the
+          // Users list. Explicit 4000 (not omitted) for the transient case:
+          // `showSnackbar` spreads `duration: undefined` straight through to
+          // react-native-paper's Snackbar, which defaults to its OWN 7s
+          // duration, not this app's 4s one, if the field is left out.
+          duration: failure.permanent ? 6000 : 4000,
+        });
       }
     }
   }

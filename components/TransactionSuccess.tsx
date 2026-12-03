@@ -76,7 +76,7 @@ export const TransactionSuccess = ({
   const whatsAppShareInProgress = useRef(false);
   const shouldPrintOnConnect = useRef(false);
   const router = useRouter();
-  const { user: agentInfo } = useAuth();
+  const { user: agentInfo, beginTrustedHandoff, endTrustedHandoff } = useAuth();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const stackActions = width < 380 || fontScale > 1.2;
@@ -95,6 +95,11 @@ export const TransactionSuccess = ({
     const digitsOnlyNumber = mobilenumber.replace(/\D/g, '');
     if (!digitsOnlyNumber) return;
 
+    // Handing off to the native SMS composer backgrounds the app for an
+    // unbounded amount of time — suppress the PIN auto-lock for the round
+    // trip, same as the camera/photo flow, or returning could bounce the
+    // agent to the lock screen and lose this success screen.
+    beginTrustedHandoff();
     try {
       const isAvailable = await SMS.isAvailableAsync();
       if (isAvailable) {
@@ -107,6 +112,8 @@ export const TransactionSuccess = ({
       }
     } catch {
       showSnackbar('Unable to open the SMS composer.', { type: 'error' });
+    } finally {
+      endTrustedHandoff();
     }
   };
 
@@ -176,6 +183,11 @@ export const TransactionSuccess = ({
 
     whatsAppShareInProgress.current = true;
     setIsSendingWhatsApp(true);
+    // Sharing to WhatsApp backgrounds the app for an unbounded amount of
+    // time — suppress the PIN auto-lock for the round trip, same as the
+    // camera/photo flow, or returning could bounce the agent to the lock
+    // screen and lose this success screen.
+    beginTrustedHandoff();
     try {
       const receiptData = createReceiptData();
       const document = await generateReceiptPdf(receiptData);
@@ -191,11 +203,14 @@ export const TransactionSuccess = ({
     } finally {
       whatsAppShareInProgress.current = false;
       setIsSendingWhatsApp(false);
+      endTrustedHandoff();
     }
   }, [
     amount,
+    beginTrustedHandoff,
     createReceiptData,
     customerName,
+    endTrustedHandoff,
     hasPhoneNumber,
     mobilenumber,
     scheme,
