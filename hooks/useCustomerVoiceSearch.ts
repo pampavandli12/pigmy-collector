@@ -72,8 +72,12 @@ export function useCustomerVoiceSearch(onResult?: (transcript: string) => void) 
   }, []);
 
   const start = async () => {
+    // A second tap while already listening means "I'm done talking" — stop()
+    // asks the recognizer to finalize whatever it heard so far (the pending
+    // `result`/`end` events still fire), unlike abort(), which discards
+    // everything and emits no result at all.
     if (isStarting || isListening) {
-      ExpoSpeechRecognitionModule.abort();
+      ExpoSpeechRecognitionModule.stop();
       return;
     }
 

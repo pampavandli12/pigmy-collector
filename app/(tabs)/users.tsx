@@ -215,7 +215,7 @@ export default function Users() {
               iconColor={voiceSearch.isActive ? '#D32F2F' : '#4A90E2'}
               onPress={voiceSearch.start}
               accessibilityLabel={
-                voiceSearch.isActive ? 'Cancel voice search' : 'Start voice search'
+                voiceSearch.isActive ? 'Stop voice search' : 'Start voice search'
               }
             />
           )}
