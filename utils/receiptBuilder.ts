@@ -12,7 +12,7 @@ export interface ReceiptBuilderInput {
   date: string;
   scheme: string;
   customerName: string;
-  openingBalance: number;
+  openingBalance?: number;
   totalBalance: number;
   bankName?: string | null;
   collectorName?: string | null;

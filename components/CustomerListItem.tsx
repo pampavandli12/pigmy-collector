@@ -3,7 +3,7 @@ import { CustomerAvatar } from "@/components/CustomerAvatar";
 import { Customer } from "@/types/user";
 import React, { memo } from "react";
 import { StyleSheet, View } from "react-native";
-import { Card, IconButton, Text } from "react-native-paper";
+import { Card, IconButton, Text, useTheme } from "react-native-paper";
 
 type CustomerListItemProps = {
   customer: Customer;
@@ -18,11 +18,15 @@ function CustomerListItemComponent({
   onPress,
   collectedToday,
 }: CustomerListItemProps) {
+  const theme = useTheme();
   const customerName = customer.customerName?.trim() || "Unknown Customer";
 
   return (
     <Card
-      style={[styles.customerCard, collectedToday && styles.collectedToday]}
+      style={[
+        styles.customerCard,
+        collectedToday && { backgroundColor: theme.colors.primary },
+      ]}
       onPress={() => onPress(customer)}
     >
       <Card.Content style={styles.cardContent}>
@@ -39,15 +43,15 @@ function CustomerListItemComponent({
           <View style={styles.customerDetails}>
             <Text
               variant="titleMedium"
-              style={styles.customerName}
+              style={[styles.customerName, collectedToday && styles.onPrimary]}
               numberOfLines={1}
             >
               {customerName}
             </Text>
-            <Text variant="bodyMedium" style={styles.balance}>
+            <Text variant="bodyMedium" style={[styles.balance, collectedToday && styles.onPrimary]}>
               Balance: ₹{Number(customer.currentBalance || 0).toFixed(2)}
             </Text>
-            <Text variant="bodyMedium" style={styles.account}>
+            <Text variant="bodyMedium" style={[styles.account, collectedToday && styles.onPrimary]}>
               Acct: {customer.accountNumber}
             </Text>
           </View>
@@ -56,7 +60,7 @@ function CustomerListItemComponent({
         <IconButton
           icon="chevron-right"
           size={24}
-          iconColor="#4A90E2"
+          iconColor={collectedToday ? "#fff" : "#4A90E2"}
           style={styles.chevron}
         />
       </Card.Content>
@@ -87,8 +91,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     elevation: 1,
   },
-  collectedToday: {
-    backgroundColor: "#975858",
+  onPrimary: {
+    color: "#fff",
   },
   cardContent: {
     flexDirection: "row",

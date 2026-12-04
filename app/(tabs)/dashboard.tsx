@@ -8,19 +8,24 @@
  */
 import { AgentAccountSwitcher } from "@/components/AgentAccountSwitcher";
 import { CustomerAvatar } from "@/components/CustomerAvatar";
+import { usePrinter } from "@/contexts/PrinterContext";
 import { useCustomerPhotosBatch } from "@/hooks/useCustomerPhoto";
 import { useAuth } from "@/providers/AuthProvider";
 import { buildCustomerPhotoKey } from "@/services/customerPhoto";
 import { fetchCollections } from "@/services/user";
+import { store$ } from "@/store/store";
 import { todaysTransactions$, totalCustomerCount$ } from "@/store/selectors";
 import { reconcileVoidedTransactions } from "@/store/transactionReconciliation";
 import { CollectionSummary, SyncStatus } from "@/types/user";
+import { buildReceiptData } from "@/utils/receiptBuilder";
+import { ReceiptPrinter } from "@/utils/ReceiptPrinter";
+import { getCustomerKey } from "@/utils/customerKey";
 import { showSnackbar } from "@/utils/snackbar";
 import { useSelector } from "@legendapp/state/react";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { Card, Icon, Text } from "react-native-paper";
+import { Card, Icon, IconButton, Text } from "react-native-paper";
 
 const syncStatusPresentation: Record<
   SyncStatus,
@@ -65,9 +70,11 @@ function formatCollectionAmount(amount: number) {
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const { isConnected } = usePrinter();
   const [refreshing, setRefreshing] = useState(false);
   const [collectionSummary, setCollectionSummary] =
     useState<CollectionSummary>(emptySummary);
+  const [printingId, setPrintingId] = useState<string | null>(null);
 
   const transactions = useSelector(todaysTransactions$);
   const totalCustomerCount = useSelector(totalCustomerCount$);
@@ -125,6 +132,41 @@ export default function Dashboard() {
       setRefreshing(false);
     }
   }, [loadCollectionSummary, agentCode, bankCode]);
+
+  const handlePrintReceipt = useCallback(
+    async (transaction: (typeof transactions)[number]) => {
+      setPrintingId(transaction.transactionId);
+      try {
+        const customer = store$.customers[
+          getCustomerKey(transaction.accountNumber, transaction.schemeId)
+        ].peek();
+
+        const receiptData = buildReceiptData({
+          amount: transaction.collectedAmount,
+          customerId: String(transaction.userId),
+          accountNumber: transaction.accountNumber,
+          date: new Date(transaction.createdAt).toLocaleString(),
+          scheme: transaction.schemename,
+          customerName: transaction.customerName,
+          totalBalance: Number(
+            customer?.currentBalance ?? transaction.collectedAmount,
+          ),
+          bankName: user?.bankName,
+          collectorName: user?.agentName,
+          collectorPhone: user?.phoneNumber,
+        });
+
+        const success = await ReceiptPrinter.printReceipt(receiptData);
+        showSnackbar(
+          success ? "Receipt printed successfully." : "Failed to print receipt.",
+          { type: success ? "success" : "error" },
+        );
+      } finally {
+        setPrintingId(null);
+      }
+    },
+    [user],
+  );
 
   return (
     <View style={styles.container}>
@@ -238,6 +280,14 @@ export default function Dashboard() {
                       {status.label}
                     </Text>
                   </View>
+                  <IconButton
+                    icon="printer"
+                    size={20}
+                    disabled={!isConnected || printingId !== null}
+                    onPress={() => handlePrintReceipt(transaction)}
+                    style={styles.printButton}
+                    accessibilityLabel="Print receipt"
+                  />
                 </View>
               </View>
             );
@@ -416,6 +466,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: 8,
     paddingVertical: 4,
+  },
+  printButton: {
+    margin: 0,
+    marginTop: 4,
   },
   transactionContent: {
     flex: 1,
