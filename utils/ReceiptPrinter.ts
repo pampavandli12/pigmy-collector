@@ -39,6 +39,7 @@ export interface ReceiptData {
   time?: string | null;
   customerName?: string | null;
   accountNo?: string | number | null;
+  schemeId?: string | number | null;
   accountOpeningDate?: string | Date | null;
   openingBalance?: number | string | null;
   receivedAmount?: number | string | null;

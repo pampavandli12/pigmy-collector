@@ -303,6 +303,7 @@ export default function UserDetail() {
             customerName={customer.name}
             customerId={customer.id}
             accountNumber={customer.account}
+            schemeId={scheme}
             bankCode={customer.bankCode}
             customerAccountNumber={accountNumber}
             amount={`₹${transactionSuccess.amount}`}

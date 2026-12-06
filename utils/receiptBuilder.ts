@@ -9,6 +9,7 @@ export interface ReceiptBuilderInput {
   amount: string | number;
   customerId: string;
   accountNumber: string;
+  schemeId: string;
   date: string;
   scheme: string;
   customerName: string;
@@ -47,6 +48,7 @@ export function buildReceiptData(input: ReceiptBuilderInput): ReceiptData {
     paymentMethod: 'Cash',
     customerName: input.customerName,
     accountNo: input.accountNumber,
+    schemeId: input.schemeId,
     openingBalance: input.openingBalance,
     receivedAmount: numericAmount,
     totalBalance: input.totalBalance,

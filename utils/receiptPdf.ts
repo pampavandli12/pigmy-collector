@@ -16,7 +16,6 @@ const RECEIPT_VERTICAL_PADDING = 16;
 const RECEIPT_LINE_HEIGHT = 14;
 const RECEIPT_CACHE_DIRECTORY = 'whatsapp-receipts';
 export const RECEIPT_RETENTION_MS = 24 * 60 * 60 * 1000;
-let receiptFileSequence = 0;
 
 interface ReceiptCacheFile {
   modificationTime: number | null;
@@ -40,15 +39,6 @@ export function cleanupExpiredReceiptFiles(
       }
     }
   }
-}
-
-export function createUniqueReceiptFilename(
-  filename: string,
-  now = Date.now(),
-): string {
-  receiptFileSequence = (receiptFileSequence + 1) % Number.MAX_SAFE_INTEGER;
-  const basename = filename.replace(/\.pdf$/i, '');
-  return `${basename}-${now.toString(36)}-${receiptFileSequence.toString(36)}.pdf`;
 }
 
 function escapeHtml(value: string): string {
@@ -95,8 +85,8 @@ export function buildReceiptPdfDocument(data: ReceiptData): ReceiptPdfDocument {
   const height =
     lineCount * RECEIPT_LINE_HEIGHT + RECEIPT_VERTICAL_PADDING * 2;
   const account = safeFilenamePart(data.accountNo);
-  const receiptNumber = safeFilenamePart(data.receiptNumber);
-  const filename = `receipt-${account}-${receiptNumber}.pdf`;
+  const schemeId = safeFilenamePart(data.schemeId);
+  const filename = `receipt-${account}-${schemeId}.pdf`;
 
   return {
     width: RECEIPT_WIDTH_POINTS,
@@ -167,11 +157,15 @@ export async function generateReceiptPdf(
       .filter((entry): entry is InstanceType<typeof File> => entry instanceof File),
   );
 
-  const filename = createUniqueReceiptFilename(document.filename);
+  const filename = document.filename;
   const destination = new File(receiptDirectory, filename);
 
   if (destination.exists) {
-    throw new Error('A receipt with this identifier already exists.');
+    try {
+      destination.delete();
+    } catch {
+      // Fall through to the copy/verify below; copy() will surface any real failure.
+    }
   }
   source.copy(destination);
 

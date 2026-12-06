@@ -145,6 +145,7 @@ export default function Dashboard() {
           amount: transaction.collectedAmount,
           customerId: String(transaction.userId),
           accountNumber: transaction.accountNumber,
+          schemeId: transaction.schemeId,
           date: new Date(transaction.createdAt).toLocaleString(),
           scheme: transaction.schemename,
           customerName: transaction.customerName,

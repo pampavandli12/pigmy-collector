@@ -34,6 +34,7 @@ interface TransactionSuccessProps {
   customerName?: string;
   customerId?: string;
   accountNumber?: string;
+  schemeId?: string;
   bankCode?: string;
   customerAccountNumber?: string;
   amount?: string;
@@ -56,6 +57,7 @@ export const TransactionSuccess = ({
   customerName = 'SRIRAM.S',
   customerId = '60001',
   accountNumber = customerId,
+  schemeId,
   bankCode,
   customerAccountNumber,
   amount = '255',
@@ -123,6 +125,7 @@ export const TransactionSuccess = ({
         amount,
         customerId,
         accountNumber,
+        schemeId: schemeId ?? '',
         date,
         scheme,
         customerName,
@@ -141,6 +144,7 @@ export const TransactionSuccess = ({
       date,
       openingBalance,
       scheme,
+      schemeId,
       totalBalance,
     ],
   );

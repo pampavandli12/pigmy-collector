@@ -14,7 +14,6 @@ jest.mock('../services/BluetoothPrinterService', () => ({
 import {
   buildReceiptPdfDocument,
   cleanupExpiredReceiptFiles,
-  createUniqueReceiptFilename,
   generateReceiptPdf,
   RECEIPT_RETENTION_MS,
   type ReceiptPdfDependencies,
@@ -31,6 +30,7 @@ const receipt = {
   total: 100,
   customerName: 'Customer <One>',
   accountNo: '60001',
+  schemeId: '38',
   openingBalance: 200,
   receivedAmount: 100,
   totalBalance: 300,
@@ -51,7 +51,7 @@ test('builds a narrow monospaced PDF document with escaped receipt content', () 
 
   expect(document.width).toBe(227);
   expect(document.height).toBeGreaterThan(100);
-  expect(document.filename).toMatch(/^receipt-60001-/);
+  expect(document.filename).toBe('receipt-60001-38.pdf');
   expect(document.html).toContain('font-family: "Courier New"');
   expect(document.html).toContain('Pigmy &amp; Sons &lt;Bank&gt;');
   expect(document.html).toContain('Customer: Customer &lt;One&gt;');
@@ -69,14 +69,6 @@ test('increases PDF height when receipt content wraps to more lines', () => {
   });
 
   expect(longDocument.height).toBeGreaterThan(shortDocument.height);
-});
-
-test('creates a unique PDF filename for every share attempt', () => {
-  const first = createUniqueReceiptFilename('receipt-60001-TX-1.pdf', 1000);
-  const second = createUniqueReceiptFilename('receipt-60001-TX-1.pdf', 1000);
-
-  expect(first).not.toBe(second);
-  expect(first).toMatch(/^receipt-60001-TX-1-rs-[a-z0-9]+\.pdf$/);
 });
 
 test('deletes only receipt files older than the retention window', () => {
@@ -149,7 +141,7 @@ test('persists a verified PDF in the protected receipt cache', async () => {
     generateReceiptPdf(receipt, mockedPdfDependencies),
   ).resolves.toEqual({
     uri: destination.uri,
-    filename: expect.stringMatching(/^receipt-60001-TX-1-.+\.pdf$/),
+    filename: 'receipt-60001-38.pdf',
   });
   expect(directory.create).toHaveBeenCalledWith({
     idempotent: true,
@@ -157,6 +149,48 @@ test('persists a verified PDF in the protected receipt cache', async () => {
   });
   expect(source.copy).toHaveBeenCalledWith(destination);
   expect(source.delete).toHaveBeenCalledTimes(1);
+});
+
+test('overwrites a stale same-named cached receipt instead of throwing', async () => {
+  const source = {
+    exists: true,
+    size: 256,
+    delete: jest.fn(),
+    copy: jest.fn(),
+  };
+  const destination = {
+    uri: 'file:///cache/whatsapp-receipts/receipt-60001-38.pdf',
+    exists: true,
+    size: 128,
+    delete: jest.fn(function deleteStale() {
+      destination.exists = false;
+    }),
+  };
+  source.copy.mockImplementation(() => {
+    destination.exists = true;
+    destination.size = source.size;
+  });
+  const directory = {
+    exists: true,
+    create: jest.fn(),
+    list: jest.fn(() => []),
+  };
+  (printToFileAsync as jest.Mock).mockResolvedValueOnce({
+    uri: 'file:///print-output.pdf',
+  });
+  (File as unknown as jest.Mock)
+    .mockImplementationOnce(() => source)
+    .mockImplementationOnce(() => destination);
+  (Directory as unknown as jest.Mock).mockImplementationOnce(() => directory);
+
+  await expect(
+    generateReceiptPdf(receipt, mockedPdfDependencies),
+  ).resolves.toEqual({
+    uri: destination.uri,
+    filename: 'receipt-60001-38.pdf',
+  });
+  expect(destination.delete).toHaveBeenCalledTimes(1);
+  expect(source.copy).toHaveBeenCalledWith(destination);
 });
 
 test('rejects an empty generated PDF before opening WhatsApp', async () => {
