@@ -13,6 +13,7 @@ function agent(agentCode: number): AuthUser {
     limitAmount: null,
     graceDays: null,
     offlineTransactionLimit: null,
+    transactionLimitPerUser: null,
     accessToken: `access-${agentCode}`,
     refreshToken: `refresh-${agentCode}`,
     bankType: 'peocit',

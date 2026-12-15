@@ -14,6 +14,7 @@ const authenticateResponse = {
   lastDepositDate: '2026-06-19',
   graceDays: 0,
   offlineTransactionLimit: 5,
+  transactionLimitPerUser: 0,
 };
 
 beforeEach(() => jest.clearAllMocks());
@@ -29,6 +30,14 @@ test('defaults offlineTransactionLimit to null when the backend omits it', () =>
   expect(authenticateMeResponseSchema.parse(withoutLimit)).toEqual({
     ...withoutLimit,
     offlineTransactionLimit: null,
+  });
+});
+
+test('defaults transactionLimitPerUser to null when the backend omits it', () => {
+  const { transactionLimitPerUser: _omitted, ...withoutLimit } = authenticateResponse;
+  expect(authenticateMeResponseSchema.parse(withoutLimit)).toEqual({
+    ...withoutLimit,
+    transactionLimitPerUser: null,
   });
 });
 

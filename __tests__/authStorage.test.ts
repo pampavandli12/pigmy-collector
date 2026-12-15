@@ -49,7 +49,7 @@ test('replaces both stored tokens without changing user metadata', async () => {
     phoneNumber: '9876543210', lastDepositDate: '2026-06-19', limitAmount: 50000,
     graceDays: 0, accessToken: 'old-access', refreshToken: 'old-refresh',
     bankType: 'peocit', schemes: [{ schemeId: '38', schemeName: 'Pigmy Deposit' }],
-    offlineTransactionLimit: 5,
+    offlineTransactionLimit: 5, transactionLimitPerUser: 1,
   };
   (SecureStore.getItemAsync as jest.Mock).mockResolvedValue(
     JSON.stringify(storedUser),
@@ -83,6 +83,7 @@ test('updates stored agent profile fields for the active account', async () => {
     limitAmount: 50000,
     graceDays: 0,
     offlineTransactionLimit: 5,
+    transactionLimitPerUser: 1,
     accessToken: 'access',
     refreshToken: 'refresh',
     bankType: 'peocit',
@@ -98,6 +99,7 @@ test('updates stored agent profile fields for the active account', async () => {
       lastDepositDate: '2026-08-06',
       graceDays: 2,
       offlineTransactionLimit: 3,
+      transactionLimitPerUser: 2,
     }),
   ).resolves.toEqual({
     ...storedUser,
@@ -105,5 +107,6 @@ test('updates stored agent profile fields for the active account', async () => {
     lastDepositDate: '2026-08-06',
     graceDays: 2,
     offlineTransactionLimit: 3,
+    transactionLimitPerUser: 2,
   });
 });

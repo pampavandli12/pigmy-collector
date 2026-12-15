@@ -366,7 +366,11 @@ export function updateStoredAgentProfile(
   accountId: string,
   profile: Pick<
     AuthUser,
-    'limitAmount' | 'lastDepositDate' | 'graceDays' | 'offlineTransactionLimit'
+    | 'limitAmount'
+    | 'lastDepositDate'
+    | 'graceDays'
+    | 'offlineTransactionLimit'
+    | 'transactionLimitPerUser'
   >,
 ): Promise<AuthUser> {
   return serializeAccountWrite(async () => {

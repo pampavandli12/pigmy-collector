@@ -4,7 +4,7 @@ jest.mock('../utils/snackbar', () => ({ showSnackbar: jest.fn() }));
 
 import { fetchCollections, fetchCustomers } from '../services/user';
 import { actions } from '../store/actions';
-import { collectedTransactions$, customersCollectedTodayKeys$, pendingOutboxCount$, todaysTransactionCount$, todaysTransactions$, totalCustomerCount$, unsyncedTransactions$ } from '../store/selectors';
+import { collectedTransactions$, customersCollectedTodayKeys$, getCustomerTransactionCountToday, pendingOutboxCount$, todaysTransactionCount$, todaysTransactions$, totalCustomerCount$, unsyncedTransactions$ } from '../store/selectors';
 import { store$ } from '../store/store';
 import { getCustomerKey } from '../utils/customerKey';
 import { showSnackbar } from '../utils/snackbar';
@@ -397,6 +397,58 @@ test('collects today keys from pending/syncing/synced/transient-failed items but
   });
 
   expect(customersCollectedTodayKeys$.peek()).toEqual(new Set([getCustomerKey('3', '38')]));
+});
+
+test('getCustomerTransactionCountToday counts only today\'s items for the given customer+scheme, excluding permanent failures', () => {
+  const basePayload = {
+    userId: 1,
+    agentCode: 2,
+    bankCode: 'B',
+    collectedAmount: 10,
+    schemename: 'P',
+    collectiontype: 'cash',
+    customerName: 'A',
+  };
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+
+  store$.outbox.set({
+    firstToday: {
+      payload: { ...basePayload, transactionId: 'first', accountNumber: '3', schemeId: '38' },
+      status: 'pending',
+      retryCount: 0,
+      createdAt: Date.now(),
+    },
+    secondToday: {
+      payload: { ...basePayload, transactionId: 'second', accountNumber: '3', schemeId: '38' },
+      status: 'synced',
+      retryCount: 0,
+      createdAt: Date.now(),
+    },
+    permanentlyFailedToday: {
+      payload: { ...basePayload, transactionId: 'rejected', accountNumber: '3', schemeId: '38' },
+      status: 'failed',
+      permanent: true,
+      retryCount: 1,
+      createdAt: Date.now(),
+    },
+    otherScheme: {
+      payload: { ...basePayload, transactionId: 'other-scheme', accountNumber: '3', schemeId: '99' },
+      status: 'pending',
+      retryCount: 0,
+      createdAt: Date.now(),
+    },
+    sameCustomerYesterday: {
+      payload: { ...basePayload, transactionId: 'yesterday', accountNumber: '3', schemeId: '38' },
+      status: 'synced',
+      retryCount: 0,
+      createdAt: yesterday.getTime(),
+    },
+  });
+
+  expect(getCustomerTransactionCountToday(getCustomerKey('3', '38'))).toBe(2);
+  expect(getCustomerTransactionCountToday(getCustomerKey('3', '99'))).toBe(1);
+  expect(getCustomerTransactionCountToday(getCustomerKey('999', '38'))).toBe(0);
 });
 
 test('excludes previous-day outbox items from collected-today keys', () => {

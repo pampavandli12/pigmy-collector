@@ -29,6 +29,7 @@ const latestLoginResponse = {
   limitAmount: 50000,
   graceDays: 0,
   offlineTransactionLimit: 0,
+  transactionLimitPerUser: 0,
   bankType: 'peocit',
   schemes: [{ schemeID: '38', schemeName: 'Pigmy Deposit' }],
   refreshToken:
@@ -53,6 +54,14 @@ test('defaults offlineTransactionLimit to null when the login response omits it'
   expect(loginResponseSchema.parse(withoutLimit)).toEqual({
     ...storedLoginUser,
     offlineTransactionLimit: null,
+  });
+});
+
+test('defaults transactionLimitPerUser to null when the login response omits it', () => {
+  const { transactionLimitPerUser: _omitted, ...withoutLimit } = latestLoginResponse;
+  expect(loginResponseSchema.parse(withoutLimit)).toEqual({
+    ...storedLoginUser,
+    transactionLimitPerUser: null,
   });
 });
 

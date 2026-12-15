@@ -1,9 +1,9 @@
 /**
- * Deposit entry for one customer: enforces the collection-limit and
- * grace-period gates, builds a `DepositDraft` via the agent's bank adapter
- * (`services/banks/registry.ts`), and queues it through
- * `actions.addTransaction` — all before any network call (see the outbox
- * model in AGENTS.md / README.md).
+ * Deposit entry for one customer: enforces the collection-limit, grace-period,
+ * offline-backlog, and per-customer daily-transaction-count gates, builds a
+ * `DepositDraft` via the agent's bank adapter (`services/banks/registry.ts`),
+ * and queues it through `actions.addTransaction` — all before any network
+ * call (see the outbox model in AGENTS.md / README.md).
  */
 import { TransactionForm } from "@/components/TransactionForm";
 import { TransactionSuccess } from "@/components/TransactionSuccess";
@@ -15,6 +15,7 @@ import {
 import { actions } from "@/store/actions";
 import {
   collectedTransactions$,
+  getCustomerTransactionCountToday,
   pendingOutboxCount$,
   unsyncedTransactions$,
 } from "@/store/selectors";
@@ -42,6 +43,10 @@ import {
   OFFLINE_TRANSACTION_LIMIT_EXCEEDED_MESSAGE,
 } from "@/utils/offlineTransactionLimit";
 import { showSnackbar } from "@/utils/snackbar";
+import {
+  evaluateTransactionLimitPerUser,
+  TRANSACTION_LIMIT_PER_USER_EXCEEDED_MESSAGE,
+} from "@/utils/transactionLimitPerUser";
 import { useSelector } from "@legendapp/state/react";
 import { useNetInfo } from "@react-native-community/netinfo";
 import * as Crypto from "expo-crypto";
@@ -211,6 +216,24 @@ export default function UserDetail() {
 
       if (!currentOfflineLimit.allowed) {
         showSnackbar(OFFLINE_TRANSACTION_LIMIT_EXCEEDED_MESSAGE, {
+          type: "error",
+          duration: 6000,
+        });
+        release();
+        return;
+      }
+      const currentTransactionLimitPerUser = evaluateTransactionLimitPerUser(
+        user?.transactionLimitPerUser,
+        // Read the live count, not a render-time snapshot, so a deposit
+        // queued for this customer since the last render is accounted for.
+        getCustomerTransactionCountToday(
+          getCustomerKey(accountNumber, routeSchemeId),
+        ),
+        1,
+      );
+
+      if (!currentTransactionLimitPerUser.allowed) {
+        showSnackbar(TRANSACTION_LIMIT_PER_USER_EXCEEDED_MESSAGE, {
           type: "error",
           duration: 6000,
         });

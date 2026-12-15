@@ -84,6 +84,27 @@ export const customersCollectedTodayKeys$ = computed(() => {
 });
 
 /**
+ * Today's Transaction Count For One Customer+Scheme
+ *
+ * Feeds the per-customer daily deposit cap (utils/transactionLimitPerUser.ts).
+ * Scoped to accountNumber+schemeId, matching the customer identity key used
+ * everywhere else (utils/customerKey.ts) — a customer with multiple schemes
+ * gets a separate daily count per scheme. Same permanent-failure exclusion as
+ * customersCollectedTodayKeys$, since a dead-letter-rejected deposit never
+ * actually happened. Reads the live value (not a computed) so a call from
+ * userDetail.tsx right before submit sees any deposit queued since the last
+ * render, the same way pendingOutboxCount$.peek() is used there.
+ */
+export function getCustomerTransactionCountToday(customerKey: string): number {
+  return todaysTransactions$.peek().filter((item) => {
+    if (item.status === 'failed' && item.permanent) {
+      return false;
+    }
+    return getCustomerKey(item.accountNumber, item.schemeId) === customerKey;
+  }).length;
+}
+
+/**
  * Pending Outbox Count
  *
  * Feeds the offline-deposit-limit check (utils/offlineTransactionLimit.ts).

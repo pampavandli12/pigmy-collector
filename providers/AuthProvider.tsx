@@ -205,6 +205,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         lastDepositDate: authStatus.lastDepositDate,
         graceDays: authStatus.graceDays,
         offlineTransactionLimit: authStatus.offlineTransactionLimit,
+        transactionLimitPerUser: authStatus.transactionLimitPerUser,
       });
 
       setUser(updatedUser);

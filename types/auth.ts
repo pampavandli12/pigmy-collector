@@ -44,6 +44,7 @@ export const authUserSchema = z
     // re-validates sessions persisted before this field existed; without a
     // default, every such stored session would fail to parse on app launch.
     offlineTransactionLimit: z.number().int().nonnegative().nullable().default(null),
+    transactionLimitPerUser: z.number().int().nonnegative().nullable().default(null),
   })
   .strict();
 
@@ -79,6 +80,7 @@ export const authenticateMeResponseSchema = z
     graceDays: z.number().int().nonnegative().nullable(),
     // Optional: older backends omit this field; absent means "no cap" (fail open).
     offlineTransactionLimit: z.number().int().nonnegative().nullable().default(null),
+    transactionLimitPerUser: z.number().int().nonnegative().nullable().default(null),
   })
   .strict();
 
@@ -100,6 +102,7 @@ export const loginResponseSchema = z
     graceDays: z.number().int().nonnegative().nullable(),
     // Optional: older backends omit this field; absent means "no cap" (fail open).
     offlineTransactionLimit: z.number().int().nonnegative().nullable().default(null),
+    transactionLimitPerUser: z.number().int().nonnegative().nullable().default(null),
     refreshToken: z.string().min(1),
     accessToken: z.string().min(1),
     bankType: z.string().min(1),
@@ -124,6 +127,7 @@ export const legacyAuthUserSchema = z
       limitAmount: null,
       graceDays: null,
       offlineTransactionLimit: null,
+      transactionLimitPerUser: null,
       accessToken: token,
       refreshToken: null,
       bankType: '',

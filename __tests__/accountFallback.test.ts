@@ -20,6 +20,7 @@ function agent(agentCode: number, agentName: string): AuthUser {
     limitAmount: null,
     graceDays: null,
     offlineTransactionLimit: null,
+    transactionLimitPerUser: null,
     accessToken: `access-${agentCode}`,
     refreshToken: `refresh-${agentCode}`,
     bankType: 'peocit',

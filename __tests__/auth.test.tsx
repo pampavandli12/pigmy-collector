@@ -44,6 +44,7 @@ const user = {
   bankType: 'peocit',
   schemes: [{ schemeId: '38', schemeName: 'Pigmy Deposit' }],
   offlineTransactionLimit: 5,
+  transactionLimitPerUser: 1,
 };
 
 beforeEach(() => {
@@ -56,6 +57,7 @@ beforeEach(() => {
     lastDepositDate: '2026-06-19',
     graceDays: 0,
     offlineTransactionLimit: 5,
+    transactionLimitPerUser: 1,
   });
 });
 
@@ -90,6 +92,7 @@ test('logs out revoked agents when the lock screen loads', async () => {
     lastDepositDate: '2026-06-19',
     graceDays: 0,
     offlineTransactionLimit: 5,
+    transactionLimitPerUser: 1,
   });
   (SecureStore.getItemAsync as jest.Mock).mockImplementation((key: string) =>
     Promise.resolve(
@@ -174,6 +177,7 @@ test('unlockWithPin ends the session when the agent is revoked at the moment of 
     lastDepositDate: '2026-06-19',
     graceDays: 0,
     offlineTransactionLimit: 5,
+    transactionLimitPerUser: 1,
   });
 
   await act(async () => {
@@ -248,6 +252,7 @@ test('logs out a revoked agent at boot even before a PIN has been set', async ()
     lastDepositDate: '2026-06-19',
     graceDays: 0,
     offlineTransactionLimit: 5,
+    transactionLimitPerUser: 1,
   });
   // No 'appPin' entry — this agent never finished PIN setup.
   (SecureStore.getItemAsync as jest.Mock).mockImplementation((key: string) =>
@@ -355,6 +360,7 @@ test('switchAccount ends the session when the target account turns out to be rev
     lastDepositDate: '2026-06-19',
     graceDays: 0,
     offlineTransactionLimit: 5,
+    transactionLimitPerUser: 1,
   });
 
   await act(async () => {
@@ -470,6 +476,7 @@ test('locks onto the fallback account when the active agent is revoked', async (
     lastDepositDate: '2026-06-19',
     graceDays: 0,
     offlineTransactionLimit: 5,
+    transactionLimitPerUser: 1,
   });
 
   const wrapper = ({ children }: { children: React.ReactNode }) => (
