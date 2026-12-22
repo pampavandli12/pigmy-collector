@@ -51,6 +51,8 @@ jest.mock('../providers/AuthProvider', () => ({
       bankType: 'peocit',
       schemes: [{ schemeId: '38', schemeName: 'Pigmy Deposit' }],
     },
+    beginTrustedHandoff: jest.fn(),
+    endTrustedHandoff: jest.fn(),
   }),
 }));
 

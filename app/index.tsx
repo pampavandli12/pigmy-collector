@@ -1,24 +1,24 @@
 /** The sign-in screen: phone number + password login, shown when `authStatus` is `unauthenticated`. */
-import { useAuth } from '@/providers/AuthProvider';
-import { userLogin } from '@/services/login';
-import { showSnackbar } from '@/utils/snackbar';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
-import { Button, Text, TextInput } from 'react-native-paper';
-import { z } from 'zod';
+import { useAuth } from "@/providers/AuthProvider";
+import { userLogin } from "@/services/login";
+import { showSnackbar } from "@/utils/snackbar";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useState } from "react";
+import { Controller, useForm } from "react-hook-form";
+import { KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
+import { Button, Text, TextInput } from "react-native-paper";
+import { z } from "zod";
 
 const loginSchema = z.object({
   phoneNumber: z
     .string()
     .trim()
-    .min(1, 'Phone number is required')
-    .regex(/^[6-9]\d{9}$/, 'Enter a valid 10-digit phone number'),
+    .min(1, "Phone number is required")
+    .regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit phone number"),
   password: z
     .string()
-    .min(1, 'Password is required')
-    .min(6, 'Password must be at least 6 characters'),
+    .min(1, "Password is required")
+    .min(6, "Password must be at least 6 characters"),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
@@ -34,10 +34,10 @@ export default function SignIn() {
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      phoneNumber: '',
-      password: '',
+      phoneNumber: "",
+      password: "",
     },
-    mode: 'onChange',
+    mode: "onChange",
   });
 
   const handleSignIn = async (values: LoginFormValues) => {
@@ -47,7 +47,7 @@ export default function SignIn() {
       await login(user);
     } catch {
       showSnackbar(
-        'Login failed. Please check your credentials and try again.',
+        "Login failed. Please check your credentials and try again.",
       );
     } finally {
       setLoading(false);
@@ -57,10 +57,10 @@ export default function SignIn() {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
     >
       <View style={styles.content}>
-        <Text variant='headlineLarge' style={styles.title}>
+        <Text variant="headlineLarge" style={styles.title}>
           Agent Login
         </Text>
 
@@ -68,25 +68,25 @@ export default function SignIn() {
           <View style={styles.fieldContainer}>
             <Controller
               control={control}
-              name='phoneNumber'
+              name="phoneNumber"
               render={({ field: { onBlur, onChange, value } }) => (
                 <TextInput
-                  placeholder='Phone Number'
+                  placeholder="Phone Number"
                   value={value}
                   onBlur={onBlur}
                   onChangeText={onChange}
-                  mode='flat'
+                  mode="flat"
                   style={styles.input}
-                  autoCapitalize='none'
-                  keyboardType='phone-pad'
-                  left={<TextInput.Icon icon='phone' />}
+                  autoCapitalize="none"
+                  keyboardType="phone-pad"
+                  left={<TextInput.Icon icon="phone" />}
                   underlineStyle={{ height: 0 }}
                   contentStyle={styles.inputContent}
                   error={Boolean(errors.phoneNumber)}
                 />
               )}
             />
-            <Text variant='bodySmall' style={styles.errorText}>
+            <Text variant="bodySmall" style={styles.errorText}>
               {errors.phoneNumber?.message}
             </Text>
           </View>
@@ -94,22 +94,22 @@ export default function SignIn() {
           <View style={styles.fieldContainer}>
             <Controller
               control={control}
-              name='password'
+              name="password"
               render={({ field: { onBlur, onChange, value } }) => (
                 <TextInput
-                  placeholder='Password'
+                  placeholder="Password"
                   value={value}
                   onBlur={onBlur}
                   onChangeText={onChange}
-                  mode='flat'
+                  mode="flat"
                   secureTextEntry={isPasswordHidden}
                   style={styles.input}
-                  left={<TextInput.Icon icon='lock-outline' />}
+                  left={<TextInput.Icon icon="lock-outline" />}
                   underlineStyle={{ height: 0 }}
                   contentStyle={styles.inputContent}
                   right={
                     <TextInput.Icon
-                      icon={isPasswordHidden ? 'eye-off' : 'eye'}
+                      icon={isPasswordHidden ? "eye-off" : "eye"}
                       onPress={() => setIsPasswordHidden(!isPasswordHidden)}
                     />
                   }
@@ -117,13 +117,13 @@ export default function SignIn() {
                 />
               )}
             />
-            <Text variant='bodySmall' style={styles.errorText}>
+            <Text variant="bodySmall" style={styles.errorText}>
               {errors.password?.message}
             </Text>
           </View>
 
           <Button
-            mode='contained'
+            mode="contained"
             onPress={handleSubmit(handleSignIn)}
             loading={loading}
             disabled={loading || !isValid}
@@ -133,10 +133,6 @@ export default function SignIn() {
             Login
           </Button>
         </View>
-
-        <Text variant='bodySmall' style={styles.footer}>
-          © 2024 Bank Co. All rights reserved.
-        </Text>
       </View>
     </KeyboardAvoidingView>
   );
@@ -145,30 +141,30 @@ export default function SignIn() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#EFEFEF',
+    backgroundColor: "#EFEFEF",
   },
   content: {
     flex: 1,
-    justifyContent: 'space-between',
+    justifyContent: "space-between",
     paddingHorizontal: 28,
     paddingTop: 80,
     paddingBottom: 40,
   },
   title: {
-    textAlign: 'center',
-    fontWeight: '700',
-    color: '#000',
+    textAlign: "center",
+    fontWeight: "700",
+    color: "#000",
     marginBottom: 60,
   },
   formContainer: {
     flex: 1,
-    justifyContent: 'center',
+    justifyContent: "center",
   },
   fieldContainer: {
     marginBottom: 12,
   },
   input: {
-    backgroundColor: '#D9D9D9',
+    backgroundColor: "#D9D9D9",
     borderRadius: 8,
     height: 60,
   },
@@ -180,31 +176,31 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     borderRadius: 25,
     height: 56,
-    backgroundColor: '#4A90E2',
-    justifyContent: 'center',
+    backgroundColor: "#4A90E2",
+    justifyContent: "center",
   },
   loginButtonText: {
     fontSize: 18,
-    fontWeight: '600',
+    fontWeight: "600",
     letterSpacing: 0,
   },
   otpButton: {
     borderRadius: 25,
     height: 56,
-    backgroundColor: '#D6E9F8',
-    borderColor: '#D6E9F8',
-    justifyContent: 'center',
+    backgroundColor: "#D6E9F8",
+    borderColor: "#D6E9F8",
+    justifyContent: "center",
   },
   otpButtonContent: {
     height: 56,
   },
   footer: {
-    textAlign: 'center',
-    color: '#999',
+    textAlign: "center",
+    color: "#999",
     fontSize: 13,
   },
   errorText: {
-    color: '#B00020',
+    color: "#B00020",
     minHeight: 20,
     paddingTop: 4,
   },

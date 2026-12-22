@@ -45,7 +45,7 @@ export const TransactionForm = ({
   const { user } = useAuth();
   const [reconfirmAmount, setReconfirmAmount] = useState("");
   const schemeOptions = user?.schemes ?? [];
-  const quickAmounts = ["100", "200", "500"];
+  const quickAmounts = ["100", "200", "500", "1000", "1500", "2000"];
 
   const selectQuickAmount = (value: string) => {
     setAmount(value);
@@ -332,9 +332,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 8,
     marginBottom: 12,
+    flexWrap: "wrap",
   },
   quickAmountButton: {
     flex: 1,
+    minWidth: "30%",
     borderRadius: 8,
   },
   quickAmountButtonContent: {
