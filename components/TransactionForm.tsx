@@ -11,6 +11,7 @@ import { Picker } from "@react-native-picker/picker";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button, Card, HelperText, Text, TextInput } from "react-native-paper";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface TransactionFormProps {
   customer: {
@@ -43,6 +44,7 @@ export const TransactionForm = ({
   isTransactionLoading,
 }: TransactionFormProps) => {
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
   const [reconfirmAmount, setReconfirmAmount] = useState("");
   const schemeOptions = user?.schemes ?? [];
   const quickAmounts = ["100", "200", "500", "1000", "1500", "2000"];
@@ -222,7 +224,12 @@ export const TransactionForm = ({
       </ScrollView>
 
       {/* Bottom Button */}
-      <View style={styles.bottomContainer}>
+      <View
+        style={[
+          styles.bottomContainer,
+          { paddingBottom: insets.bottom + 16 },
+        ]}
+      >
         <Button
           mode="contained"
           onPress={handleConfirm}
