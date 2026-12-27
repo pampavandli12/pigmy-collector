@@ -60,7 +60,9 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Picker } from '@react-native-picker/picker';
 import * as SMS from 'expo-sms';
 import { useState } from 'react';
-import { HelperText, PaperProvider } from 'react-native-paper';
+import { HelperText, IconButton, PaperProvider } from 'react-native-paper';
+import { StyleSheet } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { AppSnackbar } from '../components/AppSnackbar';
 import PrinterManager from '../components/PrinterManager';
 import { TransactionForm } from '../components/TransactionForm';
@@ -489,8 +491,27 @@ test('reports an outdated native build without importing receipt modules', async
   expect(generate).not.toHaveBeenCalled();
 });
 
+const renderPrinterManager = () =>
+  render(
+    <SafeAreaInsetsContext.Provider value={{ top: 24, bottom: 48, left: 0, right: 0 }}>
+      <PrinterManager />
+    </SafeAreaInsetsContext.Provider>,
+  );
+
 test('renders printer connection state and actions', () => {
-  const screen = render(<PrinterManager />);
+  const screen = renderPrinterManager();
   expect(screen.getByText('Connected & Ready')).toBeTruthy();
   expect(screen.getByText('Print Test Slip')).toBeTruthy();
+});
+
+test('keeps both printer setup footers above the system navigation bar', () => {
+  const screen = renderPrinterManager();
+  const footerPadding = () =>
+    StyleSheet.flatten(screen.getByTestId('printer-footer').props.style).paddingBottom;
+
+  expect(footerPadding()).toBe(64);
+  // The header's back arrow returns from "ready" to the device list.
+  act(() => screen.UNSAFE_getAllByType(IconButton)[0].props.onPress());
+  expect(screen.getByText('Available Devices')).toBeTruthy();
+  expect(footerPadding()).toBe(64);
 });
