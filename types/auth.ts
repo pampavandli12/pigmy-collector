@@ -3,6 +3,9 @@
  * `AuthUser`, login/refresh/authenticate response shapes, and
  * `legacyAuthUserSchema`, which upgrades a pre-multi-account, single-`token`
  * session into the current shape.
+ *
+ * Server response schemas are deliberately not `.strict()`: they drop unknown
+ * fields, so a backend that adds one cannot lock agents out.
  */
 import { z } from 'zod';
 
@@ -20,7 +23,6 @@ const loginSchemeSchema = z
     schemeID: z.string().min(1),
     schemeName: z.string().min(1),
   })
-  .strict()
   .transform(({ schemeID, schemeName }) => ({
     schemeId: schemeID,
     schemeName,
@@ -67,8 +69,7 @@ export const tokenRefreshResponseSchema = z
   .object({
     refreshToken: z.string().min(1),
     accessToken: z.string().min(1),
-  })
-  .strict();
+  });
 
 export type TokenRefreshResponse = z.infer<typeof tokenRefreshResponseSchema>;
 
@@ -81,8 +82,7 @@ export const authenticateMeResponseSchema = z
     // Optional: older backends omit this field; absent means "no cap" (fail open).
     offlineTransactionLimit: z.number().int().nonnegative().nullable().default(null),
     transactionLimitPerUser: z.number().int().nonnegative().nullable().default(null),
-  })
-  .strict();
+  });
 
 export type AuthenticateMeResponse = z.infer<typeof authenticateMeResponseSchema>;
 
@@ -107,8 +107,7 @@ export const loginResponseSchema = z
     accessToken: z.string().min(1),
     bankType: z.string().min(1),
     schemes: z.array(loginSchemeSchema),
-  })
-  .strict();
+  });
 
 export const legacyAuthUserSchema = z
   .object({

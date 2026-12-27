@@ -8,13 +8,14 @@
  */
 import { AgentAccountSwitcher } from "@/components/AgentAccountSwitcher";
 import { CustomerAvatar } from "@/components/CustomerAvatar";
+import { NotSyncedDeposits } from "@/components/NotSyncedDeposits";
 import { usePrinter } from "@/contexts/PrinterContext";
 import { useCustomerPhotosBatch } from "@/hooks/useCustomerPhoto";
 import { useReceiptSharing } from "@/hooks/useReceiptSharing";
 import { useAuth } from "@/providers/AuthProvider";
 import { buildCustomerPhotoKey } from "@/services/customerPhoto";
 import { fetchCollections } from "@/services/user";
-import { store$ } from "@/store/store";
+import { getActiveAgentId, store$ } from "@/store/store";
 import { todaysTransactions$, totalCustomerCount$ } from "@/store/selectors";
 import { reconcileVoidedTransactions } from "@/store/transactionReconciliation";
 import { CollectionSummary, SyncStatus } from "@/types/user";
@@ -74,8 +75,10 @@ export default function Dashboard() {
   const { user } = useAuth();
   const { isConnected } = usePrinter();
   const [refreshing, setRefreshing] = useState(false);
-  const [collectionSummary, setCollectionSummary] =
-    useState<CollectionSummary>(emptySummary);
+  const [fetchedSummary, setFetchedSummary] = useState<{
+    agent: string;
+    summary: CollectionSummary;
+  } | null>(null);
   const [printingId, setPrintingId] = useState<string | null>(null);
 
   const [sharingId, setSharingId] = useState<string | null>(null);
@@ -100,20 +103,24 @@ export default function Dashboard() {
   const agentCode = user?.agentCode;
   const bankCode = user?.bankCode;
   const graceDays = user?.graceDays;
+  const agentKey = `${bankCode}:${agentCode}`;
+  const collectionSummary =
+    fetchedSummary?.agent === agentKey ? fetchedSummary.summary : emptySummary;
 
   const loadCollectionSummary = useCallback(async () => {
     if (agentCode === undefined || !bankCode) {
-      setCollectionSummary(emptySummary);
       return;
     }
 
+    const requestedBy = getActiveAgentId();
     try {
       const summary = await fetchCollections({
         agentCode,
         bankCode,
         graceDays: graceDays ?? 0,
       });
-      setCollectionSummary(summary);
+      if (getActiveAgentId() !== requestedBy) return;
+      setFetchedSummary({ agent: `${bankCode}:${agentCode}`, summary });
     } catch {
       showSnackbar("Unable to refresh collection summary.", { type: "error" });
     }
@@ -290,6 +297,8 @@ export default function Dashboard() {
             </Card.Content>
           </Card>
         </View>
+
+        <NotSyncedDeposits />
 
         <View style={styles.transactionsHeader}>
           <Text variant="titleLarge" style={styles.transactionsTitle}>

@@ -29,7 +29,7 @@ interface AppState {
   // (utils/collectionLimit.ts) can prefer it over a local outbox
   // reconstruction. Not persisted — cheap to refetch, and the local fallback
   // already covers "no network yet this session."
-  collectionSummary: CollectionSummary | null;
+  collectionSummary: (CollectionSummary & { fetchedAt?: number }) | null;
 
   isRefreshingCollectionSummary: boolean;
 }

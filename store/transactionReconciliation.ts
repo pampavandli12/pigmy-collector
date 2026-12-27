@@ -14,7 +14,7 @@ import { fetchTodaysTransactions } from "@/services/user";
 import type { OutboxItem } from "@/types/user";
 import { isToday } from "@/utils/isToday";
 import { showSnackbar } from "@/utils/snackbar";
-import { store$ } from "./store";
+import { getActiveAgentId, store$ } from "./store";
 import { waitForOutboxIdle } from "./syncCoordinator";
 
 function isVoided(item: OutboxItem, serverIds: Set<string>) {
@@ -32,6 +32,7 @@ export async function reconcileVoidedTransactions({
   agentCode: number;
   bankCode: string;
 }) {
+  const agentId = getActiveAgentId();
   await waitForOutboxIdle();
 
   let serverTransactions;
@@ -42,6 +43,9 @@ export async function reconcileVoidedTransactions({
     showSnackbar("Unable to check for voided transactions.", { type: "error" });
     return;
   }
+
+  // The outbox now belongs to another agent, whose deposits would all look voided.
+  if (getActiveAgentId() !== agentId) return;
 
   const serverIds = new Set(serverTransactions.map((t) => t.transactionId));
 

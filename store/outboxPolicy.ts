@@ -1,9 +1,9 @@
 /**
  * Outbox item validation and retry policy: guards against malformed
  * persisted entries, computes exponential backoff delays
- * (`retryDelayMs`, capped, up to `MAX_AUTO_RETRIES`), and classifies a sync
- * failure as retryable vs. permanent (e.g. an unsupported bank type never
- * auto-retries).
+ * (`retryDelayMs`, capped), and decides when a deposit is given up on. A
+ * deposit is retried for as long as it takes unless the server has refused it
+ * `MAX_SERVER_REJECTIONS` times, or it can never be sent (unsupported bank).
  */
 import { isUnsupportedBankTypeError } from '@/services/banks/errors';
 import { OutboxItem } from '@/types/user';
@@ -36,7 +36,7 @@ export function shouldRemoveOutboxItem(
   return !isValidOutboxItem(item);
 }
 
-export const MAX_AUTO_RETRIES = 5;
+export const MAX_SERVER_REJECTIONS = 20;
 const MAX_RETRY_DELAY_MS = 15 * 60 * 1000;
 
 export function retryDelayMs(retryCount: number) {
@@ -53,23 +53,19 @@ export function httpStatus(error: unknown) {
   return typeof status === 'number' ? status : undefined;
 }
 
-export function isDefiniteClientRejection(error: unknown) {
-  const status = httpStatus(error);
-  if (status === undefined || status === 408 || status === 429) {
-    return false;
-  }
+// Statuses that mean "not now" rather than "no": an expired login, a timeout,
+// throttling, or a server that could not be reached behind its gateway.
+const TEMPORARY_STATUSES = new Set([401, 408, 429, 502, 503, 504]);
 
-  return status >= 400 && status < 500;
+/** Whether the server received this deposit and refused it. */
+export function isServerRejection(error: unknown) {
+  const status = httpStatus(error);
+  return status !== undefined && status >= 400 && !TEMPORARY_STATUSES.has(status);
 }
 
 export function canAutoRetry(item: OutboxItem, now = Date.now()) {
-  if (item.retryHeld) return false;
-  if (item.retryCount >= MAX_AUTO_RETRIES) return false;
-  if (typeof item.nextRetryAt === 'number' && item.nextRetryAt > now) {
-    return false;
-  }
-
-  return true;
+  if (item.permanent) return false;
+  return !(typeof item.nextRetryAt === 'number' && item.nextRetryAt > now);
 }
 
 export function buildSyncFailure(
@@ -79,16 +75,18 @@ export function buildSyncFailure(
   now = Date.now(),
 ): Partial<OutboxItem> {
   const retryCount = item.retryCount + 1;
+  const rejectionCount =
+    (item.rejectionCount ?? 0) + (isServerRejection(error) ? 1 : 0);
   const permanent =
-    isUnsupportedBankTypeError(error) || isDefiniteClientRejection(error);
-  const retryHeld = permanent || retryCount >= MAX_AUTO_RETRIES;
+    isUnsupportedBankTypeError(error) || rejectionCount >= MAX_SERVER_REJECTIONS;
 
   return {
     status: 'failed',
     retryCount,
+    rejectionCount,
     error: message,
-    nextRetryAt: retryHeld ? undefined : now + retryDelayMs(retryCount),
-    retryHeld,
+    nextRetryAt: permanent ? undefined : now + retryDelayMs(retryCount),
+    retryHeld: permanent,
     permanent,
   };
 }

@@ -54,6 +54,23 @@ export const todaysTransactions$ = computed(() => {
     }));
 });
 /**
+ * Deposits needing attention, from any day: every failed one, plus anything
+ * unsent from before today. A plain function rather than `computed`, so "today"
+ * is worked out on each read. Today's pending ones are normal and left out.
+ */
+export function getNotSyncedDeposits() {
+  return Object.values(store$.outbox.get())
+    .filter(
+      (item) =>
+        isValidOutboxItem(item) &&
+        item.status !== 'synced' &&
+        (item.status === 'failed' || !isToday(item.createdAt)),
+    )
+    .map((item) => ({ ...item }))
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/**
  * Today's Transaction Count
  */
 export const todaysTransactionCount$ = computed(() => {
@@ -69,7 +86,7 @@ export const totalCustomerCount$ = computed(() => {
  * Customers with a deposit collected today
  *
  * Keyed by `getCustomerKey`, for highlighting rows in the Users list.
- * Excludes permanently-failed items (4xx rejection / unsupported bank type) —
+ * Excludes permanently-failed items (refused too often / unsupported bank) —
  * same exclusion collectedTransactions$ uses, since no money actually moved.
  */
 export const customersCollectedTodayKeys$ = computed(() => {
@@ -150,22 +167,27 @@ export const collectedTransactions$ = computed(() => {
 /**
  * Unsynced Transactions
  *
- * Outbox items the server can't know about yet: same "still unsynced and may
- * yet sync" definition pendingOutboxCount$ uses (excludes synced items and
- * permanent failures). Added on top of a cached server collection summary
- * (utils/collectionLimit.ts's resolveCollectedAmount) so a locally-queued-
- * but-unsynced deposit still counts toward the limit immediately.
+ * Deposits the cached server collection summary cannot include: not yet synced
+ * (same definition pendingOutboxCount$ uses), or synced after that summary was
+ * fetched. Added on top of it (utils/collectionLimit.ts's
+ * resolveCollectedAmount) so every collected deposit counts toward the limit.
  */
 export const unsyncedTransactions$ = computed(() => {
   const outbox = store$.outbox.get();
+  const fetchedAt = store$.collectionSummary.get()?.fetchedAt;
 
   return Object.values(outbox)
-    .filter(
-      (item) =>
-        isValidOutboxItem(item) &&
-        item.status !== 'synced' &&
-        !(item.status === 'failed' && item.permanent),
-    )
+    .filter((item) => {
+      if (!isValidOutboxItem(item)) return false;
+      if (item.status === 'synced') {
+        return (
+          fetchedAt !== undefined &&
+          item.syncedAt !== undefined &&
+          item.syncedAt >= fetchedAt
+        );
+      }
+      return !(item.status === 'failed' && item.permanent);
+    })
     .map((item) => ({
       collectedAmount: item.payload.collectedAmount,
       createdAt: item.createdAt,

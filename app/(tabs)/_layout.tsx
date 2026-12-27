@@ -7,7 +7,7 @@ import { processOutbox } from '@/store/syncEngine';
 import { captureException } from '@/utils/crashReporting';
 import NetInfo from '@react-native-community/netinfo';
 import { useCallback, useEffect, useState } from 'react';
-import { InteractionManager, StyleSheet } from 'react-native';
+import { AppState, InteractionManager, StyleSheet } from 'react-native';
 import {
   BottomNavigation,
   BottomNavigationRoute,
@@ -89,7 +89,15 @@ export default function TabsLayout() {
       }
     });
 
-    return unsubscribe;
+    // Retry timers do not fire reliably while the app is in the background.
+    const appState = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void processOutbox();
+    });
+
+    return () => {
+      unsubscribe();
+      appState.remove();
+    };
   }, []);
 
   useEffect(() => {

@@ -8,6 +8,7 @@ import ExpoThermalPrinter, {
   PrinterDevice,
   Receipt,
 } from "../modules/expo-thermal-printer/src/ExpoThermalPrinterModule";
+import { withSystemDialog } from "../utils/systemDialog";
 
 export type { PrinterDevice };
 
@@ -20,12 +21,21 @@ type PrintTextOptions = {
 class BluetoothPrinterService {
   private connectedDevice: PrinterDevice | null = null;
 
+  private enableRequest: Promise<boolean> | null = null;
+
   async requestBluetoothPermissions(): Promise<boolean> {
-    return ExpoThermalPrinter.requestPermissions();
+    return withSystemDialog(() => ExpoThermalPrinter.requestPermissions());
   }
 
+  // The native module can only answer one enable request at a time: a second
+  // one would leave the first unresolved forever, so callers share it.
   async enableBluetooth(): Promise<boolean> {
-    return ExpoThermalPrinter.enableBluetooth();
+    this.enableRequest ??= withSystemDialog(() =>
+      ExpoThermalPrinter.enableBluetooth(),
+    ).finally(() => {
+      this.enableRequest = null;
+    });
+    return this.enableRequest;
   }
 
   async isBluetoothEnabled(): Promise<boolean> {
@@ -45,7 +55,7 @@ class BluetoothPrinterService {
   }
 
   async pairPrinter(address: string): Promise<boolean> {
-    return ExpoThermalPrinter.pairPrinter(address);
+    return withSystemDialog(() => ExpoThermalPrinter.pairPrinter(address));
   }
 
   async connect(address: string): Promise<boolean> {

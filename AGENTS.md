@@ -147,8 +147,9 @@ network call. `store/syncEngine.ts` drains that queue (oldest first) whenever co
 available (triggered on app start, on `NetInfo` reconnect, and after every successful sync),
 calling the resolved bank adapter's `createTransaction` for each item and advancing it through
 `pending → syncing → synced` or `failed`, with retry/backoff policy in `store/outboxPolicy.ts`
-(`isValidOutboxItem`, exponential `retryDelayMs` up to `MAX_AUTO_RETRIES`, and permanent-vs-
-retryable failure classification — e.g. `UnsupportedBankTypeError` never auto-retries).
+(`isValidOutboxItem`, exponential `retryDelayMs` capped at 15 minutes). Never give up on a
+deposit because the server could not be reached; it becomes permanent only after
+`MAX_SERVER_REJECTIONS` refusals by the server, or for `UnsupportedBankTypeError`.
 `store/syncCoordinator.ts` (`beginOutboxSync`, `takeOutboxRerun`, `endOutboxSync`,
 `waitForOutboxIdle`) guards against two sync passes running concurrently and lets callers
 `await` an idle queue (used before switching/logging out an agent account). A transaction that

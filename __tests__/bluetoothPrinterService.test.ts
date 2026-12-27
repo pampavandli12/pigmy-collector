@@ -28,3 +28,15 @@ test('clears the connected device after disconnecting', async () => {
   await printer.disconnect();
   expect(printer.getConnectedDevice()).toBeNull();
 });
+
+test('shares one enable request so no caller is left waiting', async () => {
+  const native = jest.requireMock('../modules/expo-thermal-printer/src/ExpoThermalPrinterModule').default;
+  let answer!: (enabled: boolean) => void;
+  native.enableBluetooth = jest.fn(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+
+  const requests = [printer.enableBluetooth(), printer.enableBluetooth()];
+  answer(true);
+
+  await expect(Promise.all(requests)).resolves.toEqual([true, true]);
+  expect(native.enableBluetooth).toHaveBeenCalledTimes(1);
+});

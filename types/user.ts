@@ -60,10 +60,16 @@ export interface OutboxItem {
 
   retryHeld?: boolean;
 
-  // True when the failure is a definite rejection (4xx / unsupported bank type)
-  // that will never succeed on retry — distinct from a transient failure that
-  // merely exhausted its automatic attempts. A manual "retry failed" skips these.
+  // True once the deposit is given up on: the server refused it too many times,
+  // or it can never be sent (unsupported bank). A manual retry skips these.
   permanent?: boolean;
+
+  // How many times the server received this deposit and refused it.
+  rejectionCount?: number;
+
+  // When the server accepted it. A server collection total fetched before then
+  // does not include this deposit.
+  syncedAt?: number;
 
   // True once the balance this transaction added at queue time has been
   // subtracted back out after a `permanent` failure. Guards
@@ -163,8 +169,7 @@ export const collectionSummarySchema = z
   .object({
     totalTransactions: z.number().int().nonnegative(),
     totalAmountCollected: z.number().nonnegative(),
-  })
-  .strict();
+  });
 
 export type CollectionSummary = z.infer<typeof collectionSummarySchema>;
 
@@ -179,7 +184,6 @@ const serverTransactionSchema = z
     customerName: z.string().min(1),
     collectedAmount: z.number().finite(),
   })
-  .strict()
   .transform(({ trasactionId, ...rest }) => ({
     transactionId: trasactionId,
     ...rest,

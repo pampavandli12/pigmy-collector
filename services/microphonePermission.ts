@@ -1,5 +1,6 @@
 /** Requests Android RECORD_AUDIO permission for voice search; a no-op on other platforms. */
 import { PermissionsAndroid, Platform } from 'react-native';
+import { withSystemDialog } from '@/utils/systemDialog';
 
 export type MicrophonePermissionResult =
   | 'granted'
@@ -18,12 +19,14 @@ export async function requestMicrophonePermission(): Promise<MicrophonePermissio
     return 'granted';
   }
 
-  const result = await PermissionsAndroid.request(permission, {
-    title: 'Microphone permission',
-    message: 'Pigmy Collector needs microphone access for voice search.',
-    buttonPositive: 'Allow',
-    buttonNegative: 'Not now',
-  });
+  const result = await withSystemDialog(() =>
+    PermissionsAndroid.request(permission, {
+      title: 'Microphone permission',
+      message: 'Pigmy Collector needs microphone access for voice search.',
+      buttonPositive: 'Allow',
+      buttonNegative: 'Not now',
+    }),
+  );
 
   if (result === PermissionsAndroid.RESULTS.GRANTED) {
     return 'granted';

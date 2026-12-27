@@ -22,7 +22,7 @@ function getTodaysUnsyncedTotalsByAccount() {
 
   return Object.values(outbox).reduce(
     (acc, item) => {
-      // A permanently-failed item (4xx rejection / unsupported bank type) will
+      // A permanently-failed item (refused too often / unsupported bank) will
       // never sync; its optimistic balance addition has already been reverted
       // (store/syncEngine.ts) and must NOT be added back in here.
       if (
@@ -73,12 +73,16 @@ export const actions = {
     }
 
     store$.isRefreshingCustomers.set(true);
+    // A response that arrives after an agent switch belongs to the previous
+    // agent; switching already reset the refresh flag for the new one.
+    const agentId = getActiveAgentId();
 
     try {
       const customers = await fetchCustomers({
         agentCode,
         bankCode,
       });
+      if (getActiveAgentId() !== agentId) return;
       const mapped = mergeFetchedCustomersWithLocalBalances(customers);
 
       store$.customers.set(mapped);
@@ -90,7 +94,9 @@ export const actions = {
         type: "error",
       });
     } finally {
-      store$.isRefreshingCustomers.set(false);
+      if (getActiveAgentId() === agentId) {
+        store$.isRefreshingCustomers.set(false);
+      }
     }
   },
 
@@ -159,10 +165,15 @@ export const actions = {
     }
 
     store$.isRefreshingCollectionSummary.set(true);
+    const agentId = getActiveAgentId();
+    // Taken before the request: counting a deposit twice for a moment is safer
+    // than leaving it out of the limit.
+    const fetchedAt = Date.now();
 
     try {
       const summary = await fetchCollections({ agentCode, bankCode, graceDays });
-      store$.collectionSummary.set(summary);
+      if (getActiveAgentId() !== agentId) return;
+      store$.collectionSummary.set({ ...summary, fetchedAt });
     } catch (error) {
       // Silent: offline/failed is the expected, common case for this background
       // prefetch, and the collection-limit check already falls back to the
@@ -170,34 +181,31 @@ export const actions = {
       // would be noisy for a normal offline session.
       console.warn("Failed to refresh collection summary:", error);
     } finally {
-      store$.isRefreshingCollectionSummary.set(false);
+      if (getActiveAgentId() === agentId) {
+        store$.isRefreshingCollectionSummary.set(false);
+      }
     }
   },
 
   retryFailedTransactions() {
     const outbox = store$.outbox.peek();
-    let reset = 0;
 
     Object.keys(outbox).forEach((txId) => {
       const item = outbox[txId];
-      // Skip permanent rejections (4xx / unsupported bank type): they will only
-      // immediately re-fail. Only revive transient failures.
+      // Deposits that were given up on stay that way.
       if (item?.status === "failed" && !item.permanent) {
         store$.outbox[txId].assign({
           status: "pending",
           retryCount: 0,
+          rejectionCount: 0,
           retryHeld: false,
           nextRetryAt: undefined,
           error: undefined,
         });
-        reset += 1;
       }
     });
 
-    // A manual retry must actually kick off a sync; otherwise the items just sit
-    // `pending` until an unrelated trigger.
-    if (reset > 0) {
-      processOutbox();
-    }
+    // Also sends anything already waiting as `pending`.
+    processOutbox();
   },
 };

@@ -24,7 +24,7 @@ import {
 import { initPersistence } from "@/store/persistence";
 import { activateAgentStore } from "@/store/store";
 import { waitForOutboxIdle } from "@/store/syncCoordinator";
-import { stopOutboxSync } from "@/store/syncEngine";
+import { processOutbox, stopOutboxSync } from "@/store/syncEngine";
 import { AgentAccountSummary, AuthUser, authUserSchema } from "@/types/auth";
 import {
   assertPinAvailable,
@@ -34,6 +34,7 @@ import {
   storedPinMatches,
   storePin,
 } from "@/utils/appPin";
+import { isSystemDialogOpen } from "@/utils/systemDialog";
 import { PIN_SECURE_STORE_KEY } from "@/utils/constants";
 import { captureException } from "@/utils/crashReporting";
 import { showSnackbar } from "@/utils/snackbar";
@@ -122,6 +123,10 @@ const AuthContext = createContext<AuthContextType | null>(null);
 // within this window and must not force a PIN re-entry mid-flow. Only a real
 // app switch (longer absence) re-locks.
 const AUTO_LOCK_GRACE_MS = 3000;
+// Longer while one of our own system dialogs is open, so an agent reading a
+// permission prompt is not sent to the PIN screen. Still bounded: leaving the
+// phone with a prompt open locks the app.
+const SYSTEM_DIALOG_GRACE_MS = 2 * 60 * 1000;
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
@@ -138,6 +143,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   const userRef = useRef(user);
   const hasPinRef = useRef(hasPin);
   const backgroundedAtRef = useRef<number | null>(null);
+  const lockGraceRef = useRef(AUTO_LOCK_GRACE_MS);
   // Counter, not a boolean: guards against a stray endTrustedHandoff (e.g. a
   // double-invoked finally) dropping suppression while another handoff is
   // still legitimately in flight.
@@ -354,6 +360,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
           // notification pulldown) returns within AUTO_LOCK_GRACE_MS and must not
           // force a re-verification that could interrupt in-progress PIN entry.
           backgroundedAtRef.current = Date.now();
+          lockGraceRef.current = isSystemDialogOpen()
+            ? SYSTEM_DIALOG_GRACE_MS
+            : AUTO_LOCK_GRACE_MS;
           return;
         }
 
@@ -373,7 +382,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
 
         const wasRealAbsence =
           backgroundedAt !== null &&
-          Date.now() - backgroundedAt >= AUTO_LOCK_GRACE_MS;
+          Date.now() - backgroundedAt >= lockGraceRef.current;
 
         // A brief blip (whether we were unlocked or already locked) leaves
         // everything — including any digits already typed on the PIN screen —
@@ -462,6 +471,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       await initPersistence();
       const nextUser = await activateStoredAccount(accountId);
       activateAgentStore(nextUser);
+      // Send anything this agent left unsent; nothing else would trigger it.
+      void processOutbox();
       userRef.current = nextUser;
       setUser(nextUser);
       setAccounts(await getStoredAccounts());

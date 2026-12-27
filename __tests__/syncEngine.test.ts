@@ -10,6 +10,7 @@ import { createTransaction } from '../services/user';
 import { resetOutboxSyncState } from '../store/syncCoordinator';
 import { cleanupOutbox, processOutbox, stopOutboxSync } from '../store/syncEngine';
 import { store$ } from '../store/store';
+import { MAX_SERVER_REJECTIONS } from '../store/outboxPolicy';
 import { getCustomerKey } from '../utils/customerKey';
 import { showSnackbar } from '../utils/snackbar';
 
@@ -256,7 +257,7 @@ test('holds an unsupported bank type until it is manually retried', async () => 
   });
 });
 
-test('holds a client rejection until it is manually retried', async () => {
+test('keeps a deposit queued after the server first refuses it', async () => {
   (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
   const rejection = new Error('Rejected');
   Object.assign(rejection, { response: { status: 400 } });
@@ -271,17 +272,16 @@ test('holds a client rejection until it is manually retried', async () => {
   await processOutbox();
   await processOutbox();
 
+  // Backed off rather than given up on, so the immediate second pass skips it.
   expect(createTransaction).toHaveBeenCalledTimes(1);
   expect(store$.outbox['tx-1'].peek()).toMatchObject({
     status: 'failed',
-    retryHeld: true,
+    permanent: false,
+    rejectionCount: 1,
   });
-  // A permanent failure's snackbar stays up longer than a transient one's,
-  // matching the duration other blocking messages (grace period/collection
-  // limit) use — easy to miss otherwise right after the deposit screen.
   expect(showSnackbar).toHaveBeenCalledWith(
     expect.stringContaining('Transaction sync failed'),
-    { type: 'error', duration: 6000 },
+    { type: 'error', duration: 4000 },
   );
 });
 
@@ -311,14 +311,15 @@ test('reverts the customer balance once a deposit permanently fails, but not on 
   await processOutbox();
   expect(store$.customers[getCustomerKey(payload.accountNumber, payload.schemeId)].currentBalance.peek()).toBe(500);
 
-  // A definite client rejection (4xx) permanently fails — the balance must be
-  // reverted back out since this amount was never actually collected.
+  // Once the server has refused it for the last time the deposit is given up
+  // on, and the balance must be reverted back out.
   const rejection = new Error('Rejected');
   Object.assign(rejection, { response: { status: 400 } });
   (createTransaction as jest.Mock).mockRejectedValueOnce(rejection);
   store$.outbox['tx-1'].assign({
     status: 'pending',
     nextRetryAt: undefined,
+    rejectionCount: MAX_SERVER_REJECTIONS - 1,
   });
   await processOutbox();
 
@@ -360,25 +361,4 @@ test('schedules a backoff retry that drains the queue when it becomes due', asyn
   } finally {
     jest.useRealTimers();
   }
-});
-
-test('stops automatic retries after the retry cap', async () => {
-  (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
-  (createTransaction as jest.Mock).mockRejectedValue(new Error('Server unavailable'));
-  store$.outbox['tx-1'].set({
-    payload,
-    status: 'pending',
-    retryCount: 4,
-    createdAt: Date.now(),
-  });
-
-  await processOutbox();
-  await processOutbox();
-
-  expect(createTransaction).toHaveBeenCalledTimes(1);
-  expect(store$.outbox['tx-1'].peek()).toMatchObject({
-    status: 'failed',
-    retryCount: 5,
-    retryHeld: true,
-  });
 });

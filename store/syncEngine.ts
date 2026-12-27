@@ -16,7 +16,6 @@ import { revertCustomerBalanceForFailedTransaction } from './customerBalance';
 import {
   buildSyncFailure,
   canAutoRetry,
-  MAX_AUTO_RETRIES,
   shouldRemoveOutboxItem,
 } from './outboxPolicy';
 import { getActiveAgentId, store$, updateAgentOutboxItem } from './store';
@@ -87,6 +86,7 @@ async function runOutboxPass() {
         if (syncAccountId) {
           updateAgentOutboxItem(syncAccountId, txId, {
             status: 'synced',
+            syncedAt: Date.now(),
             error: undefined,
             nextRetryAt: undefined,
             retryHeld: false,
@@ -97,6 +97,7 @@ async function runOutboxPass() {
 
       store$.outbox[txId].assign({
         status: 'synced',
+        syncedAt: Date.now(),
         error: undefined,
         nextRetryAt: undefined,
         retryHeld: false,
@@ -112,7 +113,7 @@ async function runOutboxPass() {
         break;
       }
 
-      // A permanent failure (4xx rejection / unsupported bank type) will never
+      // A permanent failure (refused too often / unsupported bank) will never
       // sync — undo the optimistic balance addition made when it was queued
       // (store/actions.ts), or the customer's shown balance stays inflated by
       // an amount that was never actually collected. Guarded by
@@ -138,7 +139,7 @@ async function runOutboxPass() {
 
       store$.outbox[txId].assign(failure);
 
-      if (notifyOnFailure) {
+      if (notifyOnFailure || failure.permanent) {
         showSnackbar(`Transaction sync failed: ${message}`, {
           type: 'error',
           // Matches the duration other blocking messages use
@@ -159,6 +160,7 @@ async function runOutboxPass() {
 // A single pending timer that wakes the queue when the soonest backed-off item
 // becomes due. Without this, a failed item that is still online would sit `failed`
 // forever because nothing re-triggers a drain when `nextRetryAt` elapses.
+const MIN_RETRY_TIMER_MS = 30_000;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
 function clearRetryTimer() {
@@ -173,8 +175,7 @@ function scheduleNextRetry() {
   let earliest: number | null = null;
 
   for (const item of Object.values(outbox)) {
-    if (!item || item.status !== 'failed' || item.retryHeld) continue;
-    if (item.retryCount >= MAX_AUTO_RETRIES) continue;
+    if (!item || item.status !== 'failed' || item.permanent) continue;
     if (typeof item.nextRetryAt !== 'number') continue;
     if (earliest === null || item.nextRetryAt < earliest) {
       earliest = item.nextRetryAt;
@@ -184,7 +185,9 @@ function scheduleNextRetry() {
   clearRetryTimer();
   if (earliest === null) return;
 
-  const delay = Math.max(0, earliest - Date.now());
+  // The floor stops an overdue item from re-running the pass in a tight loop
+  // while offline, where a pass cannot move its retry time forward.
+  const delay = Math.max(MIN_RETRY_TIMER_MS, earliest - Date.now());
   retryTimer = setTimeout(() => {
     retryTimer = null;
     void processOutbox();

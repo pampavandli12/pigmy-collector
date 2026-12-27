@@ -13,6 +13,7 @@ import { notifyUnauthorized } from '../services/authSession';
 import { getAgentAccountId, saveAndActivateAccount } from '../services/authStorage';
 import { authUserSchema } from '../types/auth';
 import { resetPinAttempts } from '../utils/appPin';
+import { withSystemDialog } from '../utils/systemDialog';
 
 jest.mock('../services/authenticate', () => ({
   authenticateAgent: jest.fn(),
@@ -679,6 +680,53 @@ test('a trusted handoff (camera/library) never re-locks regardless of duration',
     listeners.forEach((listener) => listener('active'));
   });
   await waitFor(() => expect(result.current.authStatus).toBe('locked'));
+
+  nowSpy.mockRestore();
+  subscription.mockRestore();
+});
+
+test.each([
+  ['answered within two minutes', 60_000, 'unlocked'],
+  ['left open longer than that', 180_000, 'locked'],
+])('a permission dialog %s', async (_name, awayMs, expected) => {
+  const listeners = new Set<(state: string) => void>();
+  const subscription = jest
+    .spyOn(AppState, 'addEventListener')
+    .mockImplementation((_type, listener) => {
+      const typedListener = listener as (state: string) => void;
+      listeners.add(typedListener);
+      return { remove: () => { listeners.delete(typedListener); } };
+    });
+  (SecureStore.getItemAsync as jest.Mock).mockImplementation((key: string) =>
+    Promise.resolve(
+      key === 'userInfo' ? JSON.stringify(user) : key === 'appPin' ? '123456' : null,
+    ),
+  );
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <AuthProvider>{children}</AuthProvider>
+  );
+  const { result } = renderHook(() => useAuth(), { wrapper });
+  await waitFor(() => expect(result.current.authStatus).toBe('locked'));
+  await act(async () => {
+    await result.current.unlockWithPin('123456');
+  });
+
+  const nowSpy = jest.spyOn(Date, 'now');
+  let answer!: () => void;
+  const dialog = withSystemDialog(() => new Promise<void>((resolve) => { answer = resolve; }));
+
+  nowSpy.mockReturnValue(1_000);
+  await act(async () => {
+    listeners.forEach((listener) => listener('background'));
+  });
+  nowSpy.mockReturnValue(1_000 + awayMs);
+  // Android can resolve the request before the app reports being active again.
+  answer();
+  await dialog;
+  await act(async () => {
+    listeners.forEach((listener) => listener('active'));
+  });
+  await waitFor(() => expect(result.current.authStatus).toBe(expected));
 
   nowSpy.mockRestore();
   subscription.mockRestore();

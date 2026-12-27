@@ -16,6 +16,7 @@ jest.mock('../contexts/PrinterContext', () => ({
   usePrinter: () => ({ isConnected: mockPrinterConnected }),
 }));
 jest.mock('../components/AgentAccountSwitcher', () => ({ AgentAccountSwitcher: () => null }));
+jest.mock('../store/actions', () => ({ actions: { retryFailedTransactions: jest.fn() } }));
 jest.mock('../services/user', () => ({
   fetchCollections: jest.fn().mockResolvedValue({ totalTransactions: 0, totalAmountCollected: 0 }),
 }));
@@ -36,10 +37,12 @@ jest.mock('../utils/ReceiptPrinter', () => ({
   ReceiptPrinter: { printReceipt: jest.fn().mockResolvedValue(true) },
 }));
 
+import NetInfo from '@react-native-community/netinfo';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import * as SMS from 'expo-sms';
 import { PaperProvider } from 'react-native-paper';
 import Dashboard from '../app/(tabs)/dashboard';
+import { actions } from '../store/actions';
 import { store$ } from '../store/store';
 import { OutboxItem } from '../types/user';
 import { ReceiptPrinter } from '../utils/ReceiptPrinter';
@@ -69,7 +72,7 @@ function queueDeposit(overrides: Partial<OutboxItem> = {}) {
 async function press(label: string) {
   const screen = render(<Dashboard />, { wrapper });
   await act(async () => {
-    fireEvent.press(screen.getByLabelText(label));
+    fireEvent.press(screen.queryByLabelText(label) ?? screen.getByText(label));
   });
   return screen;
 }
@@ -145,4 +148,31 @@ test.each([
 
   expect(screen.getByLabelText('Send SMS receipt')).toBeDisabled();
   expect(screen.getByLabelText('Send WhatsApp receipt')).toBeDisabled();
+});
+
+const yesterday = () => Date.now() - 24 * 60 * 60 * 1000;
+
+test('lists deposits from earlier days that have not synced, and retries them', async () => {
+  (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
+  queueDeposit({ status: 'pending', createdAt: yesterday() });
+  const screen = await press('Retry now');
+
+  expect(screen.getByText('Not synced (1)')).toBeTruthy();
+  expect(screen.getByText('Waiting to sync')).toBeTruthy();
+  expect(actions.retryFailedTransactions).toHaveBeenCalledTimes(1);
+});
+
+test('shows why a deposit was rejected and offers no retry for it', () => {
+  queueDeposit({ status: 'failed', permanent: true, error: 'status 400', createdAt: yesterday() });
+  const screen = render(<Dashboard />, { wrapper });
+
+  expect(screen.getByText('Rejected: status 400')).toBeTruthy();
+  expect(screen.queryByText('Retry now')).toBeNull();
+});
+
+test.each(['synced', 'pending'] as const)('leaves out a %s deposit made today', (status) => {
+  queueDeposit({ status });
+  const screen = render(<Dashboard />, { wrapper });
+
+  expect(screen.queryByText(/Not synced/)).toBeNull();
 });

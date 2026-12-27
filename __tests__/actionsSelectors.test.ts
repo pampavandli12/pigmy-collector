@@ -518,6 +518,7 @@ test('syncCollectionSummary caches the fetched summary', async () => {
   expect(store$.collectionSummary.peek()).toEqual({
     totalTransactions: 2,
     totalAmountCollected: 1500,
+    fetchedAt: expect.any(Number),
   });
   expect(store$.isRefreshingCollectionSummary.peek()).toBe(false);
 });

@@ -47,7 +47,7 @@ export function updateCustomerBalanceForToday(
 }
 
 // Undoes the optimistic addition made at queue time once a deposit is known to
-// have permanently failed (4xx rejection / unsupported bank type) — otherwise
+// have permanently failed (refused too often / unsupported bank) — otherwise
 // the customer's shown balance stays inflated by an amount that was never
 // actually collected, for the rest of the calendar day.
 export function revertCustomerBalanceForFailedTransaction(
