@@ -163,7 +163,9 @@ export function toBankReceiptData(data: ReceiptData): BankReceiptData {
     accountOpeningDate: data.accountOpeningDate,
     openingBalance: data.openingBalance,
     receivedAmount: data.receivedAmount ?? firstItem?.total ?? data.total,
-    totalBalance: data.totalBalance ?? data.total,
+    // null means the balance is unknown, so the line is left out.
+    totalBalance:
+      data.totalBalance === undefined ? data.total : data.totalBalance,
     amountInWords:
       data.amountInWords ??
       amountToWords(data.receivedAmount ?? firstItem?.total ?? data.total),

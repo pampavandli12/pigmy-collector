@@ -44,7 +44,7 @@ test('formats a normal bank receipt without MSA or receipt number', () => {
   assert.match(receipt, /Customer: SRIRAM S/);
   assert.match(receipt, /Account No: 60001/);
   assert.match(receipt, /Opened On: 01-04-2024/);
-  assert.match(receipt, /Opening Bal:\s+Rs\. 12,500\.00/);
+  assert.match(receipt, /Previous Bal:\s+Rs\. 12,500\.00/);
   assert.match(receipt, /Received:\s+Rs\. 255\.00/);
   assert.match(receipt, /Total Bal:\s+Rs\. 12,755\.00/);
   assert.match(receipt, /Amount in words:/);
@@ -88,7 +88,7 @@ test('formats zero opening balance', () => {
     totalBalance: 255,
   });
 
-  assert.match(receipt, /Opening Bal:\s+Rs\. 0\.00/);
+  assert.match(receipt, /Previous Bal:\s+Rs\. 0\.00/);
   assert.match(receipt, /Total Bal:\s+Rs\. 255\.00/);
   assertNoOverflow(receipt);
 });
@@ -151,7 +151,7 @@ test('handles malformed numeric input without printing NaN', () => {
     totalBalance: null,
   });
 
-  assert.doesNotMatch(receipt, /Opening Bal:/);
+  assert.doesNotMatch(receipt, /Previous Bal:/);
   assert.doesNotMatch(receipt, /Received:/);
   assert.doesNotMatch(receipt, /Total Bal:/);
   assert.doesNotMatch(receipt, /NaN|undefined|null/);

@@ -7,7 +7,7 @@
  */
 import { computed } from '@legendapp/state';
 
-import { getCustomerKey } from '@/utils/customerKey';
+import { getDepositCustomerKey } from '@/utils/customerKey';
 import { isToday } from '@/utils/isToday';
 import { isValidOutboxItem } from './outboxPolicy';
 
@@ -45,6 +45,8 @@ export const todaysTransactions$ = computed(() => {
     .sort((a, b) => b.createdAt - a.createdAt)
     .map((item) => ({
       ...item.payload,
+      customerKey: item.customerKey,
+      openingBalance: item.openingBalance,
       createdAt: item.createdAt,
       status: item.status,
       error: item.error,
@@ -77,7 +79,7 @@ export const customersCollectedTodayKeys$ = computed(() => {
     if (item.status === 'failed' && item.permanent) {
       return;
     }
-    keys.add(getCustomerKey(item.accountNumber, item.schemeId));
+    keys.add(getDepositCustomerKey(item, item.customerKey));
   });
 
   return keys;
@@ -87,8 +89,8 @@ export const customersCollectedTodayKeys$ = computed(() => {
  * Today's Transaction Count For One Customer+Scheme
  *
  * Feeds the per-customer daily deposit cap (utils/transactionLimitPerUser.ts).
- * Scoped to accountNumber+schemeId, matching the customer identity key used
- * everywhere else (utils/customerKey.ts) — a customer with multiple schemes
+ * Scoped to the customer row (accountNumber+schemeId, utils/customerKey.ts) the
+ * deposit was collected from — a customer with multiple schemes
  * gets a separate daily count per scheme. Same permanent-failure exclusion as
  * customersCollectedTodayKeys$, since a dead-letter-rejected deposit never
  * actually happened. Reads the live value (not a computed) so a call from
@@ -100,7 +102,7 @@ export function getCustomerTransactionCountToday(customerKey: string): number {
     if (item.status === 'failed' && item.permanent) {
       return false;
     }
-    return getCustomerKey(item.accountNumber, item.schemeId) === customerKey;
+    return getDepositCustomerKey(item, item.customerKey) === customerKey;
   }).length;
 }
 

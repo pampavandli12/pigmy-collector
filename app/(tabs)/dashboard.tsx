@@ -10,6 +10,7 @@ import { AgentAccountSwitcher } from "@/components/AgentAccountSwitcher";
 import { CustomerAvatar } from "@/components/CustomerAvatar";
 import { usePrinter } from "@/contexts/PrinterContext";
 import { useCustomerPhotosBatch } from "@/hooks/useCustomerPhoto";
+import { useReceiptSharing } from "@/hooks/useReceiptSharing";
 import { useAuth } from "@/providers/AuthProvider";
 import { buildCustomerPhotoKey } from "@/services/customerPhoto";
 import { fetchCollections } from "@/services/user";
@@ -19,8 +20,9 @@ import { reconcileVoidedTransactions } from "@/store/transactionReconciliation";
 import { CollectionSummary, SyncStatus } from "@/types/user";
 import { buildReceiptData } from "@/utils/receiptBuilder";
 import { ReceiptPrinter } from "@/utils/ReceiptPrinter";
-import { getCustomerKey } from "@/utils/customerKey";
+import { getDepositCustomerKey } from "@/utils/customerKey";
 import { showSnackbar } from "@/utils/snackbar";
+import { hasUsablePhoneNumber } from "@/utils/whatsappReceipt";
 import { useSelector } from "@legendapp/state/react";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
@@ -76,7 +78,11 @@ export default function Dashboard() {
     useState<CollectionSummary>(emptySummary);
   const [printingId, setPrintingId] = useState<string | null>(null);
 
+  const [sharingId, setSharingId] = useState<string | null>(null);
+  const { sendSms, sendWhatsApp } = useReceiptSharing();
+
   const transactions = useSelector(todaysTransactions$);
+  const customers = useSelector(store$.customers);
   const totalCustomerCount = useSelector(totalCustomerCount$);
   const photosByKey = useCustomerPhotosBatch(
     transactions.map((transaction) => ({
@@ -133,31 +139,57 @@ export default function Dashboard() {
     }
   }, [loadCollectionSummary, agentCode, bankCode]);
 
+  const findCustomer = useCallback(
+    (transaction: (typeof transactions)[number]) =>
+      customers[
+        getDepositCustomerKey(transaction, transaction.customerKey)
+      ] ??
+      // Older records have no customerKey, and their schemeId may not match.
+      Object.values(customers).find(
+        (customer) =>
+          customer?.userId === transaction.userId &&
+          customer.accountNumber === transaction.accountNumber,
+      ),
+    [customers],
+  );
+
+  // One receipt for printing and sharing. The balances are those at the time of
+  // the deposit; older records only know the customer's current balance.
+  const createReceiptData = useCallback(
+    (transaction: (typeof transactions)[number]) => {
+      const { openingBalance, collectedAmount } = transaction;
+      const currentBalance = findCustomer(transaction)?.currentBalance;
+
+      return buildReceiptData({
+        amount: collectedAmount,
+        customerId: String(transaction.userId),
+        accountNumber: transaction.accountNumber,
+        schemeId: transaction.schemeId,
+        date: new Date(transaction.createdAt).toLocaleString(),
+        scheme: transaction.schemename,
+        customerName: transaction.customerName,
+        openingBalance,
+        totalBalance:
+          openingBalance !== undefined
+            ? openingBalance + collectedAmount
+            : currentBalance !== undefined
+              ? Number(currentBalance)
+              : null,
+        bankName: user?.bankName,
+        collectorName: user?.agentName,
+        collectorPhone: user?.phoneNumber,
+      });
+    },
+    [findCustomer, user],
+  );
+
   const handlePrintReceipt = useCallback(
     async (transaction: (typeof transactions)[number]) => {
       setPrintingId(transaction.transactionId);
       try {
-        const customer = store$.customers[
-          getCustomerKey(transaction.accountNumber, transaction.schemeId)
-        ].peek();
-
-        const receiptData = buildReceiptData({
-          amount: transaction.collectedAmount,
-          customerId: String(transaction.userId),
-          accountNumber: transaction.accountNumber,
-          schemeId: transaction.schemeId,
-          date: new Date(transaction.createdAt).toLocaleString(),
-          scheme: transaction.schemename,
-          customerName: transaction.customerName,
-          totalBalance: Number(
-            customer?.currentBalance ?? transaction.collectedAmount,
-          ),
-          bankName: user?.bankName,
-          collectorName: user?.agentName,
-          collectorPhone: user?.phoneNumber,
-        });
-
-        const success = await ReceiptPrinter.printReceipt(receiptData);
+        const success = await ReceiptPrinter.printReceipt(
+          createReceiptData(transaction),
+        );
         showSnackbar(
           success ? "Receipt printed successfully." : "Failed to print receipt.",
           { type: success ? "success" : "error" },
@@ -166,7 +198,49 @@ export default function Dashboard() {
         setPrintingId(null);
       }
     },
-    [user],
+    [createReceiptData],
+  );
+
+  const handleSendSms = useCallback(
+    (transaction: (typeof transactions)[number]) => {
+      const receiptData = createReceiptData(transaction);
+
+      return sendSms({
+        phone: findCustomer(transaction)?.mobilenumber ?? "",
+        customerName: transaction.customerName,
+        amount: `₹${transaction.collectedAmount}`,
+        scheme: transaction.schemename,
+        date: new Date(transaction.createdAt).toLocaleDateString("en-US", {
+          month: "long",
+          day: "numeric",
+          year: "numeric",
+        }),
+        accountNumber: transaction.accountNumber,
+        totalBalance:
+          typeof receiptData.totalBalance === "number"
+            ? receiptData.totalBalance
+            : null,
+      });
+    },
+    [createReceiptData, findCustomer, sendSms],
+  );
+
+  const handleSendWhatsApp = useCallback(
+    async (transaction: (typeof transactions)[number]) => {
+      setSharingId(transaction.transactionId);
+      try {
+        await sendWhatsApp({
+          phone: findCustomer(transaction)?.mobilenumber ?? "",
+          customerName: transaction.customerName,
+          amount: `₹${transaction.collectedAmount}`,
+          scheme: transaction.schemename,
+          receiptData: createReceiptData(transaction),
+        });
+      } finally {
+        setSharingId(null);
+      }
+    },
+    [createReceiptData, findCustomer, sendWhatsApp],
   );
 
   return (
@@ -226,6 +300,10 @@ export default function Dashboard() {
         <View style={styles.transactionsList}>
           {transactions.map((transaction) => {
             const status = syncStatusPresentation[transaction.status];
+            // A rejected deposit never happened, so don't confirm it to the customer.
+            const canShare =
+              !(transaction.status === "failed" && transaction.permanent) &&
+              hasUsablePhoneNumber(findCustomer(transaction)?.mobilenumber);
 
             return (
               <View
@@ -281,14 +359,35 @@ export default function Dashboard() {
                       {status.label}
                     </Text>
                   </View>
-                  <IconButton
-                    icon="printer"
-                    size={20}
-                    disabled={!isConnected || printingId !== null}
-                    onPress={() => handlePrintReceipt(transaction)}
-                    style={styles.printButton}
-                    accessibilityLabel="Print receipt"
-                  />
+                  <View style={styles.receiptActions}>
+                    <IconButton
+                      icon="message-outline"
+                      iconColor="#007AFF"
+                      size={20}
+                      disabled={!canShare}
+                      onPress={() => handleSendSms(transaction)}
+                      style={styles.receiptButton}
+                      accessibilityLabel="Send SMS receipt"
+                    />
+                    <IconButton
+                      icon="whatsapp"
+                      iconColor="#25D366"
+                      size={20}
+                      loading={sharingId === transaction.transactionId}
+                      disabled={!canShare || sharingId !== null}
+                      onPress={() => handleSendWhatsApp(transaction)}
+                      style={styles.receiptButton}
+                      accessibilityLabel="Send WhatsApp receipt"
+                    />
+                    <IconButton
+                      icon="printer"
+                      size={20}
+                      disabled={!isConnected || printingId !== null}
+                      onPress={() => handlePrintReceipt(transaction)}
+                      style={styles.receiptButton}
+                      accessibilityLabel="Print receipt"
+                    />
+                  </View>
                 </View>
               </View>
             );
@@ -468,9 +567,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  printButton: {
-    margin: 0,
+  receiptActions: {
+    flexDirection: "row",
     marginTop: 4,
+  },
+  receiptButton: {
+    margin: 0,
   },
   transactionContent: {
     flex: 1,

@@ -118,7 +118,11 @@ async function runOutboxPass() {
       // an amount that was never actually collected. Guarded by
       // `balanceReverted` so this can't double-subtract if ever re-processed.
       if (failure.permanent && !item.balanceReverted) {
-        revertCustomerBalanceForFailedTransaction(item.payload, item.createdAt);
+        revertCustomerBalanceForFailedTransaction(
+          item.payload,
+          item.createdAt,
+          item.customerKey,
+        );
         failure.balanceReverted = true;
         // A permanently-rejected transaction is also excluded from the
         // "collected today" highlight and the collection-limit totals

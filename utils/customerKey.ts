@@ -8,3 +8,12 @@ export function getCustomerKey(
 ): string {
   return `${accountNumber}:${schemeId}`;
 }
+
+// The customer row a queued deposit belongs to. Records saved before
+// `customerKey` existed only have the payload to go on.
+export function getDepositCustomerKey(
+  payload: { accountNumber: string; schemeId: string },
+  customerKey?: string,
+): string {
+  return customerKey ?? getCustomerKey(payload.accountNumber, payload.schemeId);
+}

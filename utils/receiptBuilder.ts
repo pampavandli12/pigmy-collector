@@ -14,7 +14,7 @@ export interface ReceiptBuilderInput {
   scheme: string;
   customerName: string;
   openingBalance?: number;
-  totalBalance: number;
+  totalBalance: number | null;
   bankName?: string | null;
   collectorName?: string | null;
   collectorPhone?: string | number | null;

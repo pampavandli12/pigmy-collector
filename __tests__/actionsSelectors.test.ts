@@ -539,3 +539,23 @@ test('syncCollectionSummary leaves the cached summary unchanged and does not thr
   expect(store$.isRefreshingCollectionSummary.peek()).toBe(false);
   expect(showSnackbar).not.toHaveBeenCalled();
 });
+
+// The customer's own schemeId can be blank or unknown to the agent, so the
+// agent picks a scheme on the form and the payload's schemeId no longer matches
+// the row the deposit was collected from.
+test('ties a deposit to the customer row it was collected from, not the picked scheme', () => {
+  const rowKey = getCustomerKey('3', '');
+  store$.customers[rowKey].set({
+    accountNumber: '3', customerName: 'A', currentBalance: 100, lastDepositDate: '', schemeId: '', agentCode: 2, bankCode: 'B', mobilenumber: '9876543210', userId: 1,
+  });
+
+  actions.addTransaction(
+    { transactionId: 'tx', userId: 1, agentCode: 2, bankCode: 'B', collectedAmount: 75, schemename: 'P', schemeId: '38', collectiontype: 'cash', customerName: 'A', accountNumber: '3', bankType: 'banksoft', agentName: 'Agent' },
+    { customerKey: rowKey, openingBalance: 100 },
+  );
+
+  expect(customersCollectedTodayKeys$.peek()).toEqual(new Set([rowKey]));
+  expect(getCustomerTransactionCountToday(rowKey)).toBe(1);
+  expect(store$.customers[rowKey].currentBalance.peek()).toBe(175);
+  expect(todaysTransactions$.peek()[0]).toMatchObject({ customerKey: rowKey, openingBalance: 100 });
+});
