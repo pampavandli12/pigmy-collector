@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from "react";
 import { Alert, ScrollView, StyleSheet, TouchableOpacity, View } from "react-native";
 import { Button, Icon, IconButton, Switch, Text } from "react-native-paper";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePrinter } from "../contexts/PrinterContext";
 import { PrinterDevice } from "../services/BluetoothPrinterService";
 import { ReceiptPrinter } from "../utils/ReceiptPrinter";
@@ -37,6 +37,10 @@ export default function PrinterManager({ onConnectSuccess, onClose }: PrinterMan
     getDefaultPrinter,
     setDefaultPrinter,
   } = usePrinter();
+  // Android draws the app edge-to-edge, so the pinned footers must clear the
+  // system navigation bar themselves (the SafeAreaView only covers the top).
+  const insets = useSafeAreaInsets();
+  const footerStyle = [styles.footer, { paddingBottom: insets.bottom + 16 }];
 
   const [step, setStep] = useState<Step>(() => (isConnected ? "ready" : "select"));
   const [selectedAddress, setSelectedAddress] = useState<string | null>(
@@ -249,7 +253,7 @@ export default function PrinterManager({ onConnectSuccess, onClose }: PrinterMan
             </View>
           </ScrollView>
 
-          <View style={styles.footer}>
+          <View testID="printer-footer" style={footerStyle}>
             <Button
               mode="contained"
               icon="bluetooth"
@@ -308,7 +312,7 @@ export default function PrinterManager({ onConnectSuccess, onClose }: PrinterMan
             </Button>
           </ScrollView>
 
-          <View style={styles.footer}>
+          <View testID="printer-footer" style={footerStyle}>
             <Button
               mode="contained"
               icon="check"

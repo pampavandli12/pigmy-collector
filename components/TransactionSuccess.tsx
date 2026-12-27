@@ -343,7 +343,7 @@ export const TransactionSuccess = ({
       </ScrollView>
 
       <View
-        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}
+        style={[styles.footer, { paddingBottom: insets.bottom + 16 }]}
       >
         <Button
           mode='contained'
