@@ -111,7 +111,7 @@ test('queues a banksoft deposit without finalAmount', () => {
     transactionId: 'transaction-id',
     bankType: 'banksoft',
     agentName: 'Agent',
-  });
+  }, { customerKey: '3:38', openingBalance: 100 });
   expect(mockAddTransaction.mock.calls[0][0]).not.toHaveProperty('finalAmount');
 });
 
@@ -135,7 +135,7 @@ test('queues a peocit deposit with finalAmount equal to collected amount plus ba
     agentName: 'Agent',
     finalAmount: 250,
     vpncode: '123456',
-  });
+  }, { customerKey: '3:38', openingBalance: 100 });
 });
 
 test('ignores a second confirm while the first deposit is still submitting', () => {

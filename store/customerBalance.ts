@@ -6,7 +6,7 @@
  * `store/syncEngine.ts`).
  */
 import { SyncableTransactionPayload } from '@/types/user';
-import { getCustomerKey } from '@/utils/customerKey';
+import { getDepositCustomerKey } from '@/utils/customerKey';
 import { isToday } from '@/utils/isToday';
 import { store$ } from './store';
 
@@ -17,12 +17,13 @@ function adjustCustomerBalanceForToday(
   payload: SyncableTransactionPayload,
   createdAt: number,
   delta: number,
+  customerKey?: string,
 ) {
   if (!isToday(createdAt)) {
     return;
   }
 
-  const customer$ = store$.customers[getCustomerKey(payload.accountNumber, payload.schemeId)];
+  const customer$ = store$.customers[getDepositCustomerKey(payload, customerKey)];
   const customer = customer$.peek();
 
   if (!customer) {
@@ -35,11 +36,13 @@ function adjustCustomerBalanceForToday(
 export function updateCustomerBalanceForToday(
   payload: SyncableTransactionPayload,
   createdAt: number,
+  customerKey?: string,
 ) {
   adjustCustomerBalanceForToday(
     payload,
     createdAt,
     Number(payload.collectedAmount || 0),
+    customerKey,
   );
 }
 
@@ -50,10 +53,12 @@ export function updateCustomerBalanceForToday(
 export function revertCustomerBalanceForFailedTransaction(
   payload: SyncableTransactionPayload,
   createdAt: number,
+  customerKey?: string,
 ) {
   adjustCustomerBalanceForToday(
     payload,
     createdAt,
     -Number(payload.collectedAmount || 0),
+    customerKey,
   );
 }

@@ -347,7 +347,7 @@ export function formatBankReceipt(
   addLabelValue(lines, 'Customer', data.customerName, width);
   addLabelValue(lines, 'Account No', data.accountNo, width);
   addLabelValue(lines, 'Opened On', normalizeDate(data.accountOpeningDate), width);
-  addAmountLine(lines, 'Opening Bal', data.openingBalance, width);
+  addAmountLine(lines, 'Previous Bal', data.openingBalance, width);
   addAmountLine(lines, 'Received', data.receivedAmount, width);
   lines.push(RECEIPT_SEPARATOR.slice(0, width));
   addAmountLine(lines, 'Total Bal', data.totalBalance, width);

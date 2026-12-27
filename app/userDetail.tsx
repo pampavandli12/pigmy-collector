@@ -277,7 +277,11 @@ export default function UserDetail() {
         release();
         return;
       }
-      if (!actions.addTransaction(parsedPayload.data)) {
+      const saved = actions.addTransaction(parsedPayload.data, {
+        customerKey: getCustomerKey(accountNumber, routeSchemeId),
+        openingBalance,
+      });
+      if (!saved) {
         release();
         return;
       }

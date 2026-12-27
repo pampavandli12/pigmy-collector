@@ -5,20 +5,13 @@
  */
 import { CustomerAvatar } from '@/components/CustomerAvatar';
 import { usePrinter } from '@/contexts/PrinterContext';
+import { useReceiptSharing } from '@/hooks/useReceiptSharing';
 import { useAuth } from '@/providers/AuthProvider';
 import { ReceiptPrinter } from '@/utils/ReceiptPrinter';
 import { buildReceiptData } from '@/utils/receiptBuilder';
-import { generateReceiptPdf } from '@/utils/receiptPdf';
 import { showSnackbar } from '@/utils/snackbar';
-import {
-  getReceiptSharingUnavailableMessage,
-  getWhatsAppReceiptErrorMessage,
-  hasUsablePhoneNumber,
-  isShareCancellationError,
-  shareReceiptToWhatsApp,
-} from '@/utils/whatsappReceipt';
+import { hasUsablePhoneNumber } from '@/utils/whatsappReceipt';
 import { useRouter } from 'expo-router';
-import * as SMS from 'expo-sms';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -46,13 +39,6 @@ interface TransactionSuccessProps {
   onDone?: () => void;
 }
 
-function formatIndianCurrency(value: number) {
-  return `₹${value.toLocaleString('en-IN', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
-}
-
 export const TransactionSuccess = ({
   customerName = 'SRIRAM.S',
   customerId = '60001',
@@ -74,50 +60,25 @@ export const TransactionSuccess = ({
 }: TransactionSuccessProps) => {
   const { isConnected, connectToDefaultPrinter } = usePrinter();
   const [isPrinting, setIsPrinting] = useState(false);
-  const [isSendingWhatsApp, setIsSendingWhatsApp] = useState(false);
-  const whatsAppShareInProgress = useRef(false);
   const shouldPrintOnConnect = useRef(false);
   const router = useRouter();
-  const { user: agentInfo, beginTrustedHandoff, endTrustedHandoff } = useAuth();
+  const { user: agentInfo } = useAuth();
+  const { sendSms, sendWhatsApp, isSendingWhatsApp } = useReceiptSharing();
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const stackActions = width < 380 || fontScale > 1.2;
   const hasPhoneNumber = hasUsablePhoneNumber(mobilenumber);
 
-  const onSendSms = async () => {
-    if (!hasPhoneNumber) return;
-
-    // Strip formatting (spaces/dashes/parens) before handing the number to the
-    // native SMS composer — a punctuated string like "091-234 567890" is
-    // "usable" per hasUsablePhoneNumber but can fail to route correctly on some
-    // devices/carriers. Deliberately NOT reusing normalizeWhatsAppNumber's full
-    // reformatting here: it prepends a country code, which would change the
-    // digit count of an already-well-formed domestic number and risks breaking
-    // SMS sends that work fine today — only the punctuation is the problem.
-    const digitsOnlyNumber = mobilenumber.replace(/\D/g, '');
-    if (!digitsOnlyNumber) return;
-
-    // Handing off to the native SMS composer backgrounds the app for an
-    // unbounded amount of time — suppress the PIN auto-lock for the round
-    // trip, same as the camera/photo flow, or returning could bounce the
-    // agent to the lock screen and lose this success screen.
-    beginTrustedHandoff();
-    try {
-      const isAvailable = await SMS.isAvailableAsync();
-      if (isAvailable) {
-        await SMS.sendSMSAsync(
-          [digitsOnlyNumber],
-          `Dear ${customerName}, ${amount} has been collected successfully towards ${scheme} on ${date}. Account No: ${accountNumber}. Total Balance: ${formatIndianCurrency(totalBalance)}. Thank you for banking with ${agentInfo?.bankName ?? 'us'}.`,
-        );
-      } else {
-        showSnackbar('SMS is not available on this device.', { type: 'error' });
-      }
-    } catch {
-      showSnackbar('Unable to open the SMS composer.', { type: 'error' });
-    } finally {
-      endTrustedHandoff();
-    }
-  };
+  const onSendSms = () =>
+    sendSms({
+      phone: mobilenumber,
+      customerName,
+      amount,
+      scheme,
+      date,
+      accountNumber,
+      totalBalance,
+    });
 
   const createReceiptData = useCallback(
     () =>
@@ -176,49 +137,14 @@ export const TransactionSuccess = ({
     router,
   ]);
 
-  const onSendWhatsApp = useCallback(async () => {
-    if (!hasPhoneNumber || whatsAppShareInProgress.current) return;
-
-    const unavailableMessage = getReceiptSharingUnavailableMessage();
-    if (unavailableMessage) {
-      showSnackbar(unavailableMessage, { type: 'error' });
-      return;
-    }
-
-    whatsAppShareInProgress.current = true;
-    setIsSendingWhatsApp(true);
-    // Sharing to WhatsApp backgrounds the app for an unbounded amount of
-    // time — suppress the PIN auto-lock for the round trip, same as the
-    // camera/photo flow, or returning could bounce the agent to the lock
-    // screen and lose this success screen.
-    beginTrustedHandoff();
-    try {
-      const receiptData = createReceiptData();
-      const document = await generateReceiptPdf(receiptData);
-      await shareReceiptToWhatsApp({
-        pdfUri: document.uri,
-        phone: mobilenumber,
-        filename: document.filename,
-        message: `Receipt for ${customerName}'s ${scheme} deposit of ${amount}.`,
-      });
-    } catch (error) {
-      if (isShareCancellationError(error)) return;
-      showSnackbar(getWhatsAppReceiptErrorMessage(error), { type: 'error' });
-    } finally {
-      whatsAppShareInProgress.current = false;
-      setIsSendingWhatsApp(false);
-      endTrustedHandoff();
-    }
-  }, [
-    amount,
-    beginTrustedHandoff,
-    createReceiptData,
-    customerName,
-    endTrustedHandoff,
-    hasPhoneNumber,
-    mobilenumber,
-    scheme,
-  ]);
+  const onSendWhatsApp = () =>
+    sendWhatsApp({
+      phone: mobilenumber,
+      customerName,
+      amount,
+      scheme,
+      receiptData: createReceiptData(),
+    });
 
   useEffect(() => {
     if (isConnected && shouldPrintOnConnect.current) {

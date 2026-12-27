@@ -70,6 +70,14 @@ export interface OutboxItem {
   // revertCustomerBalanceForFailedTransaction against double-reverting if a
   // permanent item is ever re-processed.
   balanceReverted?: boolean;
+
+  // Local-only, never sent to the server. `customerKey` is the customer row the
+  // deposit was collected from: the payload's schemeId is the one picked on the
+  // form, which differs when the customer's own schemeId is blank or unknown.
+  // `openingBalance` is that row's balance before this deposit, so a resent
+  // receipt matches the original. Both are absent on older records.
+  customerKey?: string;
+  openingBalance?: number;
 }
 
 export const INVALID_DEPOSIT_MESSAGE = "Enter an amount greater than zero.";

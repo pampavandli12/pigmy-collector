@@ -11,7 +11,7 @@ import { fetchCollections, fetchCustomers } from "@/services/user";
 import { getActiveAgentId, store$ } from "./store";
 
 import { Customer, OutboxItem, transactionPayloadSchema } from "@/types/user";
-import { getCustomerKey } from "@/utils/customerKey";
+import { getCustomerKey, getDepositCustomerKey } from "@/utils/customerKey";
 import { isToday } from "@/utils/isToday";
 import { showSnackbar } from "@/utils/snackbar";
 import { updateCustomerBalanceForToday } from "./customerBalance";
@@ -34,7 +34,7 @@ function getTodaysUnsyncedTotalsByAccount() {
         return acc;
       }
 
-      const key = getCustomerKey(item.payload.accountNumber, item.payload.schemeId);
+      const key = getDepositCustomerKey(item.payload, item.customerKey);
 
       acc[key] =
         Number(acc[key] || 0) +
@@ -94,7 +94,10 @@ export const actions = {
     }
   },
 
-  addTransaction(payload: unknown) {
+  addTransaction(
+    payload: unknown,
+    source: Pick<OutboxItem, "customerKey" | "openingBalance"> = {},
+  ) {
     const parsed = transactionPayloadSchema.safeParse(payload);
     if (!parsed.success) {
       return false;
@@ -136,10 +139,12 @@ export const actions = {
       retryCount: 0,
 
       createdAt,
+
+      ...source,
     };
 
     store$.outbox[validPayload.transactionId].set(transaction);
-    updateCustomerBalanceForToday(validPayload, createdAt);
+    updateCustomerBalanceForToday(validPayload, createdAt, source.customerKey);
 
     // Trigger immediate sync attempt
     processOutbox();

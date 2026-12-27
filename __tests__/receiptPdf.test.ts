@@ -55,7 +55,7 @@ test('builds a narrow monospaced PDF document with escaped receipt content', () 
   expect(document.html).toContain('font-family: "Courier New"');
   expect(document.html).toContain('Pigmy &amp; Sons &lt;Bank&gt;');
   expect(document.html).toContain('Customer: Customer &lt;One&gt;');
-  expect(document.html).toContain('Opening Bal:');
+  expect(document.html).toContain('Previous Bal:');
   expect(document.html).toContain('Total Bal:');
 });
 
