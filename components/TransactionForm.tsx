@@ -7,10 +7,19 @@
 import { CustomerAvatar } from "@/components/CustomerAvatar";
 import { useAuth } from "@/providers/AuthProvider";
 import { parseDepositAmount } from "@/utils/depositAmount";
+import { showSnackbar } from "@/utils/snackbar";
+import { hasUsablePhoneNumber } from "@/utils/whatsappReceipt";
 import { Picker } from "@react-native-picker/picker";
 import { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { Button, Card, HelperText, Text, TextInput } from "react-native-paper";
+import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import {
+  Button,
+  Card,
+  HelperText,
+  Icon,
+  Text,
+  TextInput,
+} from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 interface TransactionFormProps {
@@ -21,6 +30,7 @@ interface TransactionFormProps {
     bankCode: string;
     balance: number;
     account: string;
+    mobilenumber?: string;
   };
   amount: string;
   setAmount: (value: string) => void;
@@ -52,6 +62,27 @@ export const TransactionForm = ({
   const selectQuickAmount = (value: string) => {
     setAmount(value);
     setReconfirmAmount(value);
+  };
+
+  const phoneNumber = hasUsablePhoneNumber(customer.mobilenumber)
+    ? customer.mobilenumber
+    : null;
+
+  const callCustomer = async () => {
+    if (!phoneNumber) {
+      showSnackbar(
+        "Phone number is not available for this customer. Please contact the bank.",
+        { type: "info", duration: 6000 },
+      );
+      return;
+    }
+
+    try {
+      // Keep only digits and a leading "+"; spaces or dashes don't belong in a tel: URL.
+      await Linking.openURL(`tel:${phoneNumber.replace(/(?!^\+)\D/g, "")}`);
+    } catch {
+      showSnackbar("Unable to open the phone dialer.", { type: "error" });
+    }
   };
 
   const parsedAmount = parseDepositAmount(amount);
@@ -98,6 +129,29 @@ export const TransactionForm = ({
               <Text variant="bodyMedium" style={styles.customerId}>
                 Scheme ID: {scheme}
               </Text>
+
+              <Pressable
+                onPress={callCustomer}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  phoneNumber
+                    ? `Call ${phoneNumber}`
+                    : "Phone number not available"
+                }
+                style={styles.phoneRow}
+              >
+                <Icon
+                  source="phone"
+                  size={20}
+                  color={phoneNumber ? "#4A90E2" : "#999"}
+                />
+                <Text
+                  variant="bodyMedium"
+                  style={phoneNumber ? styles.phoneNumber : styles.customerId}
+                >
+                  {phoneNumber ?? "NA"}
+                </Text>
+              </Pressable>
             </View>
           </Card.Content>
         </Card>
@@ -306,6 +360,18 @@ const styles = StyleSheet.create({
   },
   customerId: {
     color: "#999",
+  },
+  phoneRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "flex-start",
+    gap: 8,
+    minHeight: 44,
+    paddingRight: 12,
+  },
+  phoneNumber: {
+    color: "#4A90E2",
+    fontWeight: "600",
   },
   chevron: {
     margin: 0,

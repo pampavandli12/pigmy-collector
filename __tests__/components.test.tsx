@@ -61,7 +61,7 @@ import { Picker } from '@react-native-picker/picker';
 import * as SMS from 'expo-sms';
 import { useState } from 'react';
 import { HelperText, IconButton, PaperProvider } from 'react-native-paper';
-import { StyleSheet } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { AppSnackbar } from '../components/AppSnackbar';
 import PrinterManager from '../components/PrinterManager';
@@ -69,6 +69,7 @@ import { TransactionForm } from '../components/TransactionForm';
 import { TransactionSuccess } from '../components/TransactionSuccess';
 import { ReceiptPrinter } from '../utils/ReceiptPrinter';
 import { generateReceiptPdf } from '../utils/receiptPdf';
+import { useSnackbarStore } from '../store/snackbarStore';
 import { showSnackbar } from '../utils/snackbar';
 import { shareReceiptToWhatsApp } from '../utils/whatsappReceipt';
 import { getReceiptSharingUnavailableMessage } from '../utils/whatsappReceipt';
@@ -514,4 +515,75 @@ test('keeps both printer setup footers above the system navigation bar', () => {
   act(() => screen.UNSAFE_getAllByType(IconButton)[0].props.onPress());
   expect(screen.getByText('Available Devices')).toBeTruthy();
   expect(footerPadding()).toBe(64);
+});
+
+const renderPhoneForm = (mobilenumber?: string) =>
+  render(
+    <TransactionForm
+      customer={{ id: '1', name: 'Customer', agentCode: 2, bankCode: 'B', balance: 10, account: '3', mobilenumber }}
+      amount=''
+      setAmount={jest.fn()}
+      scheme='38'
+      setScheme={jest.fn()}
+      date='July 18, 2026'
+      handleConfirm={jest.fn()}
+      isTransactionLoading={false}
+    />,
+    { wrapper },
+  );
+
+describe('customer phone number on the deposit card', () => {
+  let openURL: jest.SpyInstance;
+
+  beforeEach(() => {
+    openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    useSnackbarStore.setState({ visible: false, message: '' });
+  });
+
+  afterEach(() => openURL.mockRestore());
+
+  test('opens the dialer when the number is pressed', async () => {
+    const screen = renderPhoneForm('+91 98765-43210');
+
+    await act(async () => {
+      fireEvent.press(screen.getByText('+91 98765-43210'));
+    });
+
+    expect(openURL).toHaveBeenCalledWith('tel:+919876543210');
+    expect(useSnackbarStore.getState().visible).toBe(false);
+  });
+
+  test.each([undefined, ''])(
+    'shows NA and asks the agent to contact the bank when the number is %p',
+    async (mobilenumber) => {
+      const screen = renderPhoneForm(mobilenumber);
+
+      expect(screen.getByText('NA')).toBeTruthy();
+      await act(async () => {
+        fireEvent.press(
+          screen.getByRole('button', { name: 'Phone number not available' }),
+        );
+      });
+
+      expect(openURL).not.toHaveBeenCalled();
+      expect(useSnackbarStore.getState().message).toBe(
+        'Phone number is not available for this customer. Please contact the bank.',
+      );
+    },
+  );
+
+  test('reports when the dialer cannot be opened', async () => {
+    openURL.mockRejectedValue(new Error('No dialer'));
+    const screen = renderPhoneForm('9876543210');
+
+    await act(async () => {
+      fireEvent.press(
+        screen.getByRole('button', { name: 'Call 9876543210' }),
+      );
+    });
+
+    expect(useSnackbarStore.getState().message).toBe(
+      'Unable to open the phone dialer.',
+    );
+  });
 });
